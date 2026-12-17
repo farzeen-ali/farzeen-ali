@@ -10,28 +10,28 @@
      name.svg = laptop, name-m.svg = phone, h-*-dark/light.svg = headings, 400px tiles reflow on their own. -->
 
 <a href="https://www.thetechzeen.com/"><picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/hero-m.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/hero.svg?v=6" width="100%" alt="Farzeen Ali — Mr. Consistent. Founder & CEO of The Techzeen. Every single day, I build, secure, automate and teach. Solutions Architect & DevSecOps engineer, 1,000+ days straight."/>
+  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/hero-m.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/hero.svg?v=7" width="100%" alt="Farzeen Ali — Mr. Consistent. Founder & CEO of The Techzeen. Every single day, I build, secure, automate and teach. Solutions Architect & DevSecOps engineer, 1,000+ days straight."/>
 </picture></a>
 
 <p align="center">
-  <a href="https://www.youtube.com/@TheTechzeen?sub_confirmation=1"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-youtube.svg?v=6" height="40" alt="Subscribe on YouTube"/></a>&nbsp;
-  <a href="https://www.thetechzeen.com/"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-website.svg?v=6" height="40" alt="thetechzeen.com"/></a>&nbsp;
-  <a href="https://www.linkedin.com/in/farzeen-ali-533479204/"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-linkedin.svg?v=6" height="40" alt="LinkedIn"/></a>&nbsp;
-  <a href="https://www.instagram.com/the_techzeen/"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-instagram.svg?v=6" height="40" alt="Instagram"/></a>&nbsp;
-  <a href="mailto:info@thetechzeen.com"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-email.svg?v=6" height="40" alt="Email"/></a>
+  <a href="https://www.youtube.com/@TheTechzeen?sub_confirmation=1"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-youtube.svg?v=7" height="40" alt="Subscribe on YouTube"/></a>&nbsp;
+  <a href="https://www.thetechzeen.com/"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-website.svg?v=7" height="40" alt="thetechzeen.com"/></a>&nbsp;
+  <a href="https://www.linkedin.com/in/farzeen-ali-533479204/"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-linkedin.svg?v=7" height="40" alt="LinkedIn"/></a>&nbsp;
+  <a href="https://www.instagram.com/the_techzeen/"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-instagram.svg?v=7" height="40" alt="Instagram"/></a>&nbsp;
+  <a href="mailto:info@thetechzeen.com"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/btn-email.svg?v=7" height="40" alt="Email"/></a>
 </p>
 
 <a href="https://www.youtube.com/@TheTechzeen?sub_confirmation=1"><picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/stats-m.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/stats.svg?v=6" width="100%" alt="1,000+ days non-stop streak · 20+ production courses · 10+ tech domains mastered · #1 tech channel in Pakistan"/>
+  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/stats-m.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/stats.svg?v=7" width="100%" alt="1,000+ days non-stop streak · 20+ production courses · 10+ tech domains mastered · #1 tech channel in Pakistan"/>
 </picture></a>
 
 <br/><br/>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-about-dark.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-about-light.svg?v=6" width="100%" alt="01 — A little about me"/>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-about-dark.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-about-light.svg?v=7" width="100%" alt="01 — A little about me"/>
 </picture>
 
 > **Most startups hire 4–5 specialists for what I do in one.**
@@ -43,70 +43,70 @@ By trade I'm a **Solutions Architect and DevSecOps engineer**. I design, secure 
 As **Program Manager & Faculty at Denning**, I mentor engineers on University of London and University of Greenwich curricula. *Consistency creates excellence — I don't just learn tech, I build the future.*
 
 <picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/terminal-m.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/terminal.svg?v=6" width="100%" alt="Terminal — whoami: Farzeen Ali, founder & CEO of The Techzeen. Now: architecting & securing systems, teaching at Denning, shipping daily on YouTube. Streak: 1,000+ days, 0 skipped."/>
+  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/method-m.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/method.svg?v=7" width="100%" alt="The Techzeen method — zero to production in four moves: Learn (concepts from absolute zero, in Urdu / Hindi), Build (real-world projects), Secure (DevSecOps from day one), Ship (deploy, monitor, interview-ready)."/>
 </picture>
 
 <br/><br/>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-build-dark.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-build-light.svg?v=6" width="100%" alt="02 — What I build & secure"/>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-build-dark.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-build-light.svg?v=7" width="100%" alt="02 — What I build & secure"/>
 </picture>
 
 <p align="center">
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-ai.svg?v=6" width="400" alt="AI Engineering & Automation — LLM apps, agentic workflows and RAG pipelines with LangChain, LangGraph, FastAPI & n8n."/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDsyUM02ZHl2mOYBpihCYsml"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-devsecops.svg?v=6" width="400" alt="DevSecOps & Cloud — Zero-Trust pipelines on AWS, Azure & GCP — IaC, secrets and scanning in every deploy."/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-security.svg?v=6" width="400" alt="Cyber Security — Offensive audits, vulnerability management, SIEM/SOC operations and system hardening."/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-fullstack.svg?v=6" width="400" alt="Full-Stack & Mobile — High-throughput web and cross-platform apps with Next.js, NestJS and React Native."/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-microservices.svg?v=6" width="400" alt="Microservices & APIs — Event-driven services and APIs that scale — NestJS microservices, GraphQL & Redis."/></a>
-<a href="https://www.youtube.com/@TheTechzeen/playlists"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-blockchain.svg?v=6" width="400" alt="Blockchain Engineering — Solidity smart contracts and decentralized systems built for the EVM."/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-ai.svg?v=7" width="400" alt="AI Engineering & Automation — LLM apps, agentic workflows and RAG pipelines with LangChain, LangGraph, FastAPI & n8n."/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDsyUM02ZHl2mOYBpihCYsml"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-devsecops.svg?v=7" width="400" alt="DevSecOps & Cloud — Zero-Trust pipelines on AWS, Azure & GCP — IaC, secrets and scanning in every deploy."/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-security.svg?v=7" width="400" alt="Cyber Security — Offensive audits, vulnerability management, SIEM/SOC operations and system hardening."/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-fullstack.svg?v=7" width="400" alt="Full-Stack & Mobile — High-throughput web and cross-platform apps with Next.js, NestJS and React Native."/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-microservices.svg?v=7" width="400" alt="Microservices & APIs — Event-driven services and APIs that scale — NestJS microservices, GraphQL & Redis."/></a>
+<a href="https://www.youtube.com/@TheTechzeen/playlists"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/dom-blockchain.svg?v=7" width="400" alt="Blockchain Engineering — Solidity smart contracts and decentralized systems built for the EVM."/></a>
 </p>
 
 <br/>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-techzeen-dark.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-techzeen-light.svg?v=6" width="100%" alt="03 — The Techzeen"/>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-techzeen-dark.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-techzeen-light.svg?v=7" width="100%" alt="03 — The Techzeen"/>
 </picture>
 
-The Techzeen exists for one reason: **turning ambitious beginners into production-ready engineers, one non-stop day at a time.** Every playlist below is a structured roadmap from zero to production — tap one to start learning.
+The Techzeen exists for one reason: **turning ambitious beginners into production-ready engineers, one non-stop day at a time.** Every playlist below is a structured roadmap from zero to production — **570+ free lessons across 9 roadmaps.** Tap one to start learning.
 
 <a href="https://www.youtube.com/@TheTechzeen?sub_confirmation=1"><picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/streak-m.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/streak.svg?v=6" width="100%" alt="1,000+ days of daily content since 2023, zero days skipped — 100% free, in Urdu / Hindi."/>
+  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/streak-m.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/streak.svg?v=7" width="100%" alt="1,000+ days of daily content since 2023, zero days skipped — 100% free, in Urdu / Hindi."/>
 </picture></a>
 
 <p align="center">
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDsyUM02ZHl2mOYBpihCYsml"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-01.svg?v=6" width="400" alt="Roadmap 01: DevOps Full Course: Zero to Hero (Devops)"/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-02.svg?v=6" width="400" alt="Roadmap 02: AI Engineer 360° (Ai)"/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-03.svg?v=6" width="400" alt="Roadmap 03: Cyber Security: Zero to Pro (Security)"/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuUpj3fwknoUVBkT2oMXyOl"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-04.svg?v=6" width="400" alt="Roadmap 04: React Native Mastery (Mobile)"/></a>
-<a href="https://www.youtube.com/@TheTechzeen/playlists"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-05.svg?v=6" width="400" alt="Roadmap 05: AI Mob App Engineer (Mobile)"/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDt6iG-qze_Q3qgik6VKHeRU"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-06.svg?v=6" width="400" alt="Roadmap 06: Nest JS: Backend Pro (Backend)"/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDvUeV9hOqg1XEl3IPMyteZu"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-07.svg?v=6" width="400" alt="Roadmap 07: n8n AI: Agents & Automation (Automation)"/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-08.svg?v=6" width="400" alt="Roadmap 08: Nest JS Microservices (Backend)"/></a>
-<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-09.svg?v=6" width="400" alt="Roadmap 09: Next JS: Full-Stack Mastery (Full-Stack)"/></a>
-<a href="https://www.youtube.com/@TheTechzeen/playlists"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-all.svg?v=6" width="400" alt="All playlists on YouTube"/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDsyUM02ZHl2mOYBpihCYsml"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-01.svg?v=7" width="400" alt="DevOps Full Course: Zero to Hero — 130+ free lessons (Devops)"/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-02.svg?v=7" width="400" alt="AI Engineer 360° — 60+ free lessons (Ai)"/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-03.svg?v=7" width="400" alt="Cyber Security: Zero to Pro — 84+ free lessons (Security)"/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuUpj3fwknoUVBkT2oMXyOl"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-04.svg?v=7" width="400" alt="React Native Mastery — 62+ free lessons (Mobile)"/></a>
+<a href="https://www.youtube.com/playlist?list=PLIKgFOVIOd1Y"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-05.svg?v=7" width="400" alt="AI Mob App Engineer — 50+ free lessons (Mobile · Ai)"/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDt6iG-qze_Q3qgik6VKHeRU"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-06.svg?v=7" width="400" alt="Nest JS: Backend Pro — 51+ free lessons (Backend)"/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDvUeV9hOqg1XEl3IPMyteZu"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-07.svg?v=7" width="400" alt="n8n AI: Agents & Automation — 35+ free lessons (Automation)"/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-08.svg?v=7" width="400" alt="Nest JS Microservices — 35+ free lessons (Architecture)"/></a>
+<a href="https://www.youtube.com/playlist?list=PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-09.svg?v=7" width="400" alt="Next JS: Full-Stack Mastery — 67+ free lessons (Full-Stack)"/></a>
+<a href="https://www.youtube.com/@TheTechzeen/playlists"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rm-all.svg?v=7" width="400" alt="All 9 roadmaps on YouTube — 570+ free lessons"/></a>
 </p>
 
 <br/>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-words-dark.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-words-light.svg?v=6" width="100%" alt="04 — Real stories, real results"/>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-words-dark.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-words-light.svg?v=7" width="100%" alt="04 — Real stories, real results"/>
 </picture>
 
 <a href="https://www.linkedin.com/posts/farzeen-ali-533479204_just-imagine-a-google-software-engineer-activity-7315085748632731648-Hod2"><picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/featured-m.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/featured.svg?v=6" width="100%" alt="Aryan Singh, SWE @ Google: “Hey Bhai! Great YouTube tutorials. Want to make course with us?” — view on LinkedIn"/>
+  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/featured-m.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/featured.svg?v=7" width="100%" alt="Aryan Singh, SWE @ Google: “Hey Bhai! Great YouTube tutorials. Want to make course with us?” — view on LinkedIn"/>
 </picture></a>
 
 <p align="center">
-<a href="https://www.thetechzeen.com/reviews"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rv-1.svg?v=6" width="400" alt="Muhammad Jamshed, verified Techzeen learner: Thanks to The Techzeen, I’ve secured a great position at a top-tier firm in Lahore!"/></a>
-<a href="https://www.thetechzeen.com/reviews"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rv-2.svg?v=6" width="400" alt="Vidhi Sharma, verified Techzeen learner: I followed the whole playlist and it leveled up my skills. Such valuable content without any cost — big thanks from India."/></a>
-<a href="https://www.thetechzeen.com/reviews"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rv-3.svg?v=6" width="400" alt="Bin Tariq, verified Techzeen learner: My concepts became very clear through your videos because you explain every syntax word. So helpful for beginners!"/></a>
-<a href="https://www.thetechzeen.com/reviews"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rv-4.svg?v=6" width="400" alt="Aun Raza, verified Techzeen learner: Techzeen! I’m your biggest fan. The way you explain things is far better than my university instructor."/></a>
+<a href="https://www.thetechzeen.com/reviews"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rv-1.svg?v=7" width="400" alt="Muhammad Jamshed, verified Techzeen learner: Thanks to The Techzeen, I’ve secured a great position at a top-tier firm in Lahore!"/></a>
+<a href="https://www.thetechzeen.com/reviews"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rv-2.svg?v=7" width="400" alt="Vidhi Sharma, verified Techzeen learner: I followed the whole playlist and it leveled up my skills. Such valuable content without any cost — big thanks from India."/></a>
+<a href="https://www.thetechzeen.com/reviews"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rv-3.svg?v=7" width="400" alt="Bin Tariq, verified Techzeen learner: My concepts became very clear through your videos because you explain every syntax word. So helpful for beginners!"/></a>
+<a href="https://www.thetechzeen.com/reviews"><img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/rv-4.svg?v=7" width="400" alt="Aun Raza, verified Techzeen learner: Techzeen! I’m your biggest fan. The way you explain things is far better than my university instructor."/></a>
 </p>
 
 <p align="center"><a href="https://www.thetechzeen.com/reviews"><b>Read more stories on thetechzeen.com →</b></a></p>
@@ -114,20 +114,20 @@ The Techzeen exists for one reason: **turning ambitious beginners into productio
 <br/>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-tools-dark.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-tools-light.svg?v=6" width="100%" alt="05 — Tools of the trade"/>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-tools-dark.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-tools-light.svg?v=7" width="100%" alt="05 — Tools of the trade"/>
 </picture>
 
 <picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/tools-m.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/tools.svg?v=6" width="100%" alt="React, Next.js, TypeScript, Node.js, NestJS, FastAPI, Python, Docker, Kubernetes, Terraform, AWS, Azure, Google Cloud, GitHub Actions, PostgreSQL, MongoDB, Redis, LangChain, OpenAI, n8n, Kali Linux, Burp Suite, Metasploit, Splunk, Grafana, Solidity and more"/>
+  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/tools-m.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/tools.svg?v=7" width="100%" alt="React, Next.js, TypeScript, Node.js, NestJS, FastAPI, Python, Docker, Kubernetes, Terraform, AWS, Azure, Google Cloud, GitHub Actions, PostgreSQL, MongoDB, Redis, LangChain, OpenAI, n8n, Kali Linux, Burp Suite, Metasploit, Splunk, Grafana, Solidity and more"/>
 </picture>
 
 <br/><br/>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-github-dark.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-github-light.svg?v=6" width="100%" alt="06 — Every commit, every day"/>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-github-dark.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/h-github-light.svg?v=7" width="100%" alt="06 — Every commit, every day"/>
 </picture>
 
 <picture>
@@ -139,8 +139,8 @@ The Techzeen exists for one reason: **turning ambitious beginners into productio
 <br/><br/>
 
 <a href="mailto:info@thetechzeen.com"><picture>
-  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/cta-m.svg?v=6"/>
-  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/cta.svg?v=6" width="100%" alt="Let's build something amazing — mentorship, workshops, technical training or your next big engineering challenge. info@thetechzeen.com"/>
+  <source media="(max-width: 767px)" srcset="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/cta-m.svg?v=7"/>
+  <img src="https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/cta.svg?v=7" width="100%" alt="Let's build something amazing — mentorship, workshops, technical training or your next big engineering challenge. info@thetechzeen.com"/>
 </picture></a>
 
 <p align="center"><sub>

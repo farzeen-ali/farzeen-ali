@@ -33,6 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', 'assets')
 FONT_DIR = os.path.join(HERE, 'fonts')
 ICON_DIR = os.path.join(HERE, 'icons')
+MEDIA = os.path.join(HERE, 'media')
 
 STREAK = '1,000+'
 SINCE = '2023'
@@ -405,102 +406,149 @@ def streak_grid(x, y, cols, rows, cell, gap, name, seed=21, wave=6.0, col_delay=
 # ── 1. HERO ───────────────────────────────────────────────────────────────────
 ROLE_TAGS = [('SOLUTIONS ARCHITECT', A1), ('DEVSECOPS', A2), ('AI AUTOMATION', HUES['violet']), ('TECH EDUCATOR', GOLD)]
 VERBS = ['build', 'secure', 'automate', 'teach']
+LESSONS = '570+'
 
 
-def streak_card(x, y, w, name):
-    cols = 20
-    cell = round((w - 48 - (cols - 1) * 4) / cols, 2)
-    h = 150 + 5 * (cell + 4) - 4 + 60
-    out = card_bg(x, y, w, h, 20, fill='#07101d') + comet_border(x, y, w, h, 20, A2, 7)
-    out += T(x + 24, y + 40, 'CURRENT STREAK', 'm7', 13, MUTED, ls=2.4)
-    out += status(x + w - 22, y + 35, 'LIVE', 12)
-    d, b, css, nw = odometer(STREAK, 's4', 64, x + 22, y + 116, name + 'o', cycle=10, ls=-1.5)
-    out += b + T(x + 30 + nw, y + 116, 'days', 's4', 22, BODY)
-    g, gcss, gw, gh = streak_grid(x + 24, y + 150, cols, 5, cell, 4, name, seed=5, wave=5, col_delay=.07)
-    out += g
-    out += T(x + 24, y + h - 26, f'0 DAYS SKIPPED · SINCE {SINCE}', 'm7', 12.5, BODY, ls=1.6)
-    return out, css + gcss, h, d
+def jpg(name):
+    with open(os.path.join(MEDIA, name), 'rb') as f:
+        return 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode()
+
+
+def glass_chip(x, y, label, size=12, icon=None, anchor='start', dot=None):
+    """Dark frosted chip that floats over photos."""
+    h = size * 2.5
+    lw = measure(label, 'm7', size, size * .14)
+    w = lw + size * 2 + (size * 1.5 if (icon or dot) else 0)
+    sx = x - w if anchor == 'end' else x
+    out = (f'<rect x="{sx:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{h / 2:.1f}" fill="#050a12" fill-opacity=".62"/>'
+           f'<rect x="{sx + .5:.1f}" y="{y + .5:.1f}" width="{w - 1:.1f}" height="{h - 1:.1f}" rx="{h / 2:.1f}" stroke="#fff" stroke-opacity=".22"/>')
+    tx = sx + size
+    if dot:
+        out += (f'<circle cx="{tx + size * .4:.1f}" cy="{y + h / 2:.1f}" r="{size * .3:.1f}" fill="{dot}"/>'
+                f'<circle cx="{tx + size * .4:.1f}" cy="{y + h / 2:.1f}" r="{size * .3:.1f}" stroke="{dot}" stroke-width="1.4">'
+                f'<animate attributeName="r" values="{size * .3:.1f};{size * .95:.1f}" dur="1.8s" repeatCount="indefinite"/>'
+                f'<animate attributeName="opacity" values=".9;0" dur="1.8s" repeatCount="indefinite"/></circle>')
+        tx += size * 1.5
+    if icon == 'play':
+        out += (f'<rect x="{tx - 1:.1f}" y="{y + h / 2 - size * .5:.1f}" width="{size * 1.3:.1f}" height="{size:.1f}" rx="{size * .28:.1f}" fill="#ff0033"/>'
+                f'<path d="M{tx + size * .45:.1f} {y + h / 2 - size * .26:.1f}v{size * .52:.1f}l{size * .42:.1f}-{size * .26:.1f}z" fill="#fff"/>')
+        tx += size * 1.5
+    out += T(tx, y + h / 2 + cap('m7', size) / 2, label, 'm7', size, '#fff', ls=size * .14)
+    return out, w, h
+
+
+def portrait_card(x, y, w, h, img, name='pt', inner_extra=''):
+    cid = f'{name}clip'
+    out = (f'<clipPath id="{cid}"><rect x="{x}" y="{y}" width="{w}" height="{h}" rx="26"/></clipPath>'
+           f'<g clip-path="url(#{cid})"><image class="kb" href="{jpg(img)}" x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid slice"/>'
+           f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#ptShade)"/>'
+           f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#ptTint)"/>'
+           f'<g transform="rotate(18 {x + w / 2} {y + h / 2})"><rect class="ptsh" x="{x - 260}" y="{y - h}" width="120" height="{h * 3}" fill="url(#sheen)"/></g>'
+           f'{inner_extra}</g>'
+           f'<rect x="{x + .5}" y="{y + .5}" width="{w - 1}" height="{h - 1}" rx="26" stroke="#fff" stroke-opacity=".2"/>'
+           + comet_border(x, y, w, h, 26, A2, 8))
+    css = ('.kb{transform-box:fill-box;transform-origin:50% 35%;animation:kb 16s ease-in-out infinite alternate}@keyframes kb{to{transform:scale(1.08)}}'
+           f'.ptsh{{animation:ptsh 7s ease-in-out infinite}}@keyframes ptsh{{0%{{transform:translateX(0)}}45%,100%{{transform:translateX({w + 520}px)}}}}')
+    defs = ('<linearGradient id="ptShade" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#060a12" stop-opacity="0"/>'
+            '<stop offset="1" stop-color="#060a12" stop-opacity=".92"/></linearGradient>'
+            f'<linearGradient id="ptTint" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{A2}" stop-opacity=".16"/>'
+            f'<stop offset=".5" stop-color="{A2}" stop-opacity="0"/><stop offset="1" stop-color="{A3}" stop-opacity=".12"/></linearGradient>')
+    return out, css, defs
+
+
+def mini_streak(x, y, name):
+    """Floating glass widget: 1,000+ days with a tiny wave of lit days."""
+    w, h = 214, 104
+    out = (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="18" fill="#07101d" fill-opacity=".9"/>'
+           f'<rect x="{x + .5}" y="{y + .5}" width="{w - 1}" height="{h - 1}" rx="18" stroke="#fff" stroke-opacity=".16"/>')
+    out += T(x + 18, y + 30, 'CURRENT STREAK', 'm7', 10.5, MUTED, ls=1.8)
+    out += T(x + 18, y + 66, STREAK, 's6', 34, TXT, ls=-1) + T(x + 22 + measure(STREAK, 's6', 34, -1), y + 66, 'days', 's4', 15, BODY)
+    g, css, _, _ = streak_grid(x + 18, y + 80, 22, 2, 6.2, 2.2, name, seed=3, wave=4.5, col_delay=.08)
+    return out + g, css
 
 
 def hero(mob):
     W = 640 if mob else 1200
     X = 36 if mob else 56
     inner, css, defs = '', '', ''
-    inner += stars(W * (.05 if mob else .45), W - 16, 16, 600, 30 if mob else 46, 9, shooting=2)
+    inner += stars(W * (.05 if mob else .45), W - 16, 16, 600, 30 if mob else 40, 9, shooting=2)
     inner += monogram(X, 30 if mob else 40, 40 if mob else 44)
     inner += T(X + (52 if mob else 58), 56 if mob else 68, 'thetechzeen.com', 'm4', 15 if mob else 16, BODY)
     inner += status(W - X, 50 if mob else 62, 'Available' if mob else 'Available for mentorship & consulting', 14 if mob else 15)
 
-    def name_block(y_name, NS):
-        d, b, c, _ = roll_text('Farzeen Ali', 's6', NS, X - 4, y_name, 'nm', ls=-NS * .026)
-        return d, b, c
-
     if mob:
-        y = 150
-        inner += T(X, y, 'FOUNDER & CEO — THE TECHZEEN', 'm7', 14, MUTED, ls=3)
-        NS = min(92, (W - 2 * X) / measure('Farzeen Ali', 's6', 1, -.026))
-        y += 22 + cap('s6', NS)
-        d, b, c = name_block(y, NS)
-        defs, inner, css = defs + d, inner + b, css + c
-        AS = min(94, (W - 2 * X) / measure('Mr. Consistent.', 'i4', 1))
-        y += AS * 1.0
+        CX, CY, CW, CH = X, 96, W - 2 * X, 452
+        NS = min(84, (CW - 48) / measure('Farzeen Ali', 's6', 1, -.026))
+        nb = CY + CH - 34
+        d, b, c, _ = roll_text('Farzeen Ali', 's6', NS, CX + 22, nb, 'nm', ls=-NS * .026)
+        extra = T(CX + 24, nb - NS * .78 - 18, 'FOUNDER & CEO — THE TECHZEEN', 'm7', 13, '#dfe9f7', ls=2.6) + b
+        pc, pcss, pdefs = portrait_card(CX, CY, CW, CH, 'portrait-wide.jpg', inner_extra=extra)
+        chip, cw_, chh = glass_chip(CX + 18, CY + 18, f'LIVE · DAY {STREAK}', 12, dot=A1)
+        chip2, _, _ = glass_chip(CX + CW - 18, CY + 18, f'{LESSONS} LESSONS', 12, icon='play', anchor='end')
+        inner += pc + chip + chip2
+        defs += d + pdefs
+        css += c + pcss
+        y = CY + CH + 14
+        AS = min(90, (W - 2 * X) / measure('Mr. Consistent.', 'i4', 1))
+        y += AS * .95
         inner += accent(X, y, 'Mr. Consistent.', AS)
-        y += 56
+        y += 54
         pre = 'Every day, I '
         inner += T(X, y, pre, 'm7', 24, TXT)
-        tw, tcss, _ = typewriter(VERBS, X + measure(pre, 'm7', 24), y, 'm7', 24, A1, 'tw')
+        tw, _, _ = typewriter(VERBS, X + measure(pre, 'm7', 24), y, 'm7', 24, A1, 'tw')
         inner += tw
-        sub = 'Solutions Architect & DevSecOps engineer — production-grade tech for 1,000+ days straight.'
-        y += 14
+        sub = 'Solutions Architect & DevSecOps engineer behind Pakistan’s #1 tech channel.'
+        y += 12
         for ln in wrap(sub, 's4', 22, W - 2 * X):
             y += 33
             inner += T(X, y, ln, 's4', 22, BODY)
         y += 30
         tx = X
-        for i, (t, c) in enumerate(ROLE_TAGS):
-            p, w = pill(0, 0, t, 'm7', 13, 38, 16, dot=c, ls=1.6, col=TXT)
+        for i, (t, c_) in enumerate(ROLE_TAGS):
+            p, w = pill(0, 0, t, 'm7', 13, 38, 16, dot=c_, ls=1.6, col=TXT)
             if tx + w > W - X:
                 tx, y = X, y + 50
             inner += f'<g style="animation:bob 3.6s ease-in-out {-i * .7:.1f}s infinite"><g transform="translate({tx:.1f} {y})">{p}</g></g>'
             tx += w + 10
-        y += 38 + 34
-        sc, scss, sh, sd = streak_card(X, y, W - 2 * X, 'hg')
-        inner += sc
-        css += scss
-        defs += sd
-        y += sh + 34
-        inner += T(W - X, y, 'PAKISTAN · UTC+5', 'm7', 13, DIM, 'end', ls=2.4)
-        H = int(y + 30)
-        blobs = [(W * .85, 260, 340, 290, 'cyan', .38, -30, 40, 16), (W, 640, 310, 270, 'blue', .3, -40, -30, 20),
-                 (W * .3, 90, 280, 210, 'emerald', .3, 40, 20, 18), (0, H, 280, 240, 'violet', .14, 30, -30, 22)]
+        H = int(y + 38 + 40)
+        blobs = [(W * .8, 220, 360, 300, 'cyan', .4, -30, 40, 16), (W, H * .8, 310, 270, 'blue', .3, -40, -30, 20),
+                 (W * .2, 120, 280, 210, 'emerald', .3, 40, 20, 18), (0, H, 280, 240, 'violet', .14, 30, -30, 22)]
     else:
         H = 640
         inner += T(X, 196, 'FOUNDER & CEO — THE TECHZEEN', 'm7', 15, MUTED, ls=3.4)
-        d, b, c = name_block(298, 98)
+        d, b, c, _ = roll_text('Farzeen Ali', 's6', 98, X - 4, 298, 'nm', ls=-98 * .026)
         defs, inner, css = defs + d, inner + b, css + c
         inner += accent(X, 392, 'Mr. Consistent.', 104)
         pre = 'Every single day, I '
         y = 448
         inner += T(X, y, pre, 'm7', 24, TXT)
-        tw, tcss, _ = typewriter(VERBS, X + measure(pre, 'm7', 24), y, 'm7', 24, A1, 'tw')
+        tw, _, _ = typewriter(VERBS, X + measure(pre, 'm7', 24), y, 'm7', 24, A1, 'tw')
         inner += tw
-        sub = 'Solutions Architect & DevSecOps engineer · 1,000+ days straight.'
+        sub = 'Solutions Architect & DevSecOps engineer behind Pakistan’s #1 tech channel.'
         inner += T(X, y + 38, sub, 's4', 19, BODY)
         fit(sub, 's4', 19, 0, 720, 'hero sub')
         tx = X
-        for i, (t, c) in enumerate(ROLE_TAGS):
-            p, w = pill(0, 0, t, 'm7', 12.5, 36, 15, dot=c, ls=1.6, col=TXT)
+        for i, (t, c_) in enumerate(ROLE_TAGS):
+            p, w = pill(0, 0, t, 'm7', 12.5, 36, 15, dot=c_, ls=1.6, col=TXT)
             inner += f'<g style="animation:bob 3.6s ease-in-out {-i * .7:.1f}s infinite"><g transform="translate({tx:.1f} 520)">{p}</g></g>'
             tx += w + 10
-        sc, scss, sh, sd = streak_card(800, 160, W - X - 800, 'hg')
-        inner += f'<g style="animation:bob 6s ease-in-out infinite">{sc}</g>'
-        css += scss
-        defs += sd
-        inner += T(W - X, 606, 'PAKISTAN · UTC+5', 'm7', 13, DIM, 'end', ls=2.4)
-        blobs = [(960, 230, 460, 320, 'cyan', .36, -50, 40, 16), (1130, 540, 340, 260, 'blue', .34, -50, -30, 20),
-                 (720, 60, 340, 210, 'emerald', .3, 60, 20, 18), (80, 660, 380, 220, 'violet', .12, 40, -30, 22)]
-    pdefs, body, pcss = panel(W, H, inner, blobs, grid_at=(W * .78, H * .35))
-    return doc(W, H, body, css + pcss, pdefs + defs)
+        # portrait + floating widgets
+        PX, PY, PW, PH = 790, 92, 354, 456
+        plate = (T(PX + 24, PY + PH - 50, 'SPEAKER · EDUCATOR · ARCHITECT', 'm7', 11.5, '#cfe0f2', ls=2)
+                 + T(PX + 24, PY + PH - 24, 'Founder & CEO, The Techzeen', 's6', 19, '#fff'))
+        pc, pcss, pdefs = portrait_card(PX, PY, PW, PH, 'portrait.jpg', inner_extra=plate)
+        chip, _, _ = glass_chip(PX + 18, PY + 18, 'LIVE', 12, dot=A1)
+        chip2, _, _ = glass_chip(PX + PW - 18, PY + 18, f'{LESSONS} LESSONS', 12, icon='play', anchor='end')
+        ms, mcss = mini_streak(PX - 92, PY + 236, 'ms')
+        inner += (pc + chip + f'<g style="animation:bob 4.4s ease-in-out -1s infinite">{chip2}</g>'
+                  + f'<g style="animation:bob 5s ease-in-out infinite">{ms}</g>')
+        defs += pdefs
+        css += pcss + mcss
+        inner += T(X, 606, 'PAKISTAN · UTC+5', 'm7', 13, DIM, ls=2.4)
+        blobs = [(980, 300, 460, 340, 'cyan', .38, -50, 40, 16), (1150, 560, 340, 260, 'blue', .34, -50, -30, 20),
+                 (700, 60, 340, 210, 'emerald', .3, 60, 20, 18), (80, 660, 380, 220, 'violet', .12, 40, -30, 22)]
+    pdefs_, body, pcss_ = panel(W, H, inner, blobs, grid_at=(W * .3, H * .3))
+    return doc(W, H, body, css + pcss_, pdefs_ + defs)
 
 
 # ── 2. CONNECT BUTTONS (fixed-height pills; README sets height="40" so they wrap on phones) ─────
@@ -626,96 +674,102 @@ def heading(num, a, b, light):
     return doc(W, H, body, css)
 
 
-# ── 5. TERMINAL ───────────────────────────────────────────────────────────────
-def terminal(mob):
+# ── 5. THE TECHZEEN METHOD (zero → production pipeline) ───────────────────────
+STEPS = [
+    ('LEARN', 'Learn', 'Concepts from absolute zero, explained line by line in Urdu / Hindi.', 'emerald', 'book'),
+    ('BUILD', 'Build', 'Real-world projects with production patterns — never toy demos.', 'cyan', 'code'),
+    ('SECURE', 'Secure', 'DevSecOps baked in: secrets, scans and Zero-Trust from day one.', 'blue', 'shield'),
+    ('SHIP', 'Ship', 'Deploy, monitor, and walk into interviews job-ready.', 'violet', 'rocket'),
+]
+
+
+def step_icon(kind, c):
+    if kind == 'book':
+        return (f'<path d="M4 7c4-2 8-2 12 1v21c-4-3-8-3-12-1z M28 7c-4-2-8-2-12 1v21c4-3 8-3 12-1z" stroke="{c}" stroke-width="2" stroke-linejoin="round"/>'
+                + ''.join(f'<path d="M{19 + 0} {13 + k * 5}h6" stroke="{c}" stroke-width="2" stroke-linecap="round" pathLength="10" stroke-dasharray="10">'
+                          f'<animate attributeName="stroke-dashoffset" values="10;0;0;10" keyTimes="0;.3;.8;1" dur="3s" begin="{k * .3}s" repeatCount="indefinite"/></path>' for k in range(3)))
+    if kind == 'code':
+        return (f'<path d="M11 9l-7 7 7 7M21 9l7 7-7 7" stroke="{c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'
+                f'<rect x="15" y="9" width="2.6" height="14" rx="1.3" fill="{c}" class="blink"/>')
+    if kind == 'shield':
+        return (f'<path d="M16 3l11 4v8c0 7-5 11-11 14C10 26 5 22 5 15V7z" stroke="{c}" stroke-width="2" stroke-linejoin="round"/>'
+                f'<path d="M11 15.5l3.5 3.5 6.5-7" stroke="{c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" pathLength="10" stroke-dasharray="10">'
+                f'<animate attributeName="stroke-dashoffset" values="10;0;0" keyTimes="0;.35;1" dur="2.6s" repeatCount="indefinite"/></path>')
+    return (f'<g><animateTransform attributeName="transform" type="translate" values="0 2;0 -2;0 2" dur="1.6s" repeatCount="indefinite"/>'
+            f'<path d="M16 3c5 4 7 9 6 16h-12c-1-7 1-12 6-16z" stroke="{c}" stroke-width="2" stroke-linejoin="round"/>'
+            f'<circle cx="16" cy="12" r="2.4" stroke="{c}" stroke-width="1.8"/><path d="M10 15l-4 5 4 1M22 15l4 5-4 1" stroke="{c}" stroke-width="2" stroke-linejoin="round"/>'
+            f'<path d="M13 22l3 7 3-7" fill="{GOLD}"><animate attributeName="opacity" values="1;.4;1" dur=".35s" repeatCount="indefinite"/></path></g>')
+
+
+def method(mob):
     W = 640 if mob else 1200
-    FS = 21 if mob else 19
-    X0 = 30 if mob else 40
-    LH = 36 if mob else 34
-    TB = '#07101d'
-    CW = measure('0', 'm4', FS)
-    P = [('›', A1, 700), (' ', TXT, 400)]
-    plen = 2
+    X = 36 if mob else 44
+    inner, css = '', ''
+    inner += T(X, 54, 'THE TECHZEEN METHOD', 'm7', 13, MUTED, ls=2.6)
+    HS = 36 if mob else 38
+    a = 'Zero to production, '
     if mob:
-        lines = [
-            ('cmd', 'whoami'),
-            ('out', [('Farzeen Ali — founder & CEO,', TXT, 400)]),
-            ('out', [('The Techzeen · Mr. Consistent', BODY, 400)]),
-            ('cmd', 'cat now.txt'),
-            ('out', [('architecting & securing systems', BODY, 400)]),
-            ('out', [('teaching @ Denning · daily on YouTube', BODY, 400)]),
-            ('cmd', 'techzeen --streak'),
-            ('out', [(f'{STREAK} days', GOLD, 700), (' · ', DIM, 400), ('0 skipped', A1, 700), (f' · since {SINCE}', BODY, 400)]),
-            ('idle', 'open thetechzeen.com'),
-        ]
+        inner += T(X, 104, 'Zero to production,', 's6', HS, TXT, ls=-.8) + accent(X, 150, 'in four moves.', HS * 1.15)
+        top = 196
     else:
-        lines = [
-            ('cmd', 'whoami'),
-            ('out', [('Farzeen Ali', TXT, 700), (' — founder & CEO, The Techzeen · Mr. Consistent', BODY, 400)]),
-            ('cmd', 'cat now.txt'),
-            ('out', [('architecting & securing production systems · teaching @ Denning · shipping daily on YouTube', BODY, 400)]),
-            ('cmd', 'techzeen --streak'),
-            ('out', [(f'{STREAK} days', GOLD, 700), ('  ·  ', DIM, 400), ('0 skipped', A1, 700), (f'  ·  since {SINCE}  ·  zero shortcuts', BODY, 400)]),
-            ('idle', 'open thetechzeen.com'),
-        ]
-    TOP = 56 if mob else 58
-    Y0 = TOP + 50
-    H = int(Y0 + (len(lines) - 1) * LH + 40)
-    for kind, content in lines:
-        txt = content if isinstance(content, str) else ''.join(t for t, _, _ in content)
-        if measure(txt, 'm4', FS) + (plen * CW if kind != 'out' else 0) > W - 2 * X0:
-            print(f'  ! overflow in terminal: "{txt}"')
-    t, ev = .6, []
-    for kind, content in lines:
-        if kind in ('cmd', 'idle'):
-            s, e = t + .4, t + .4 + len(content) * .065
-            ev.append((t, s, e))
-            t = e + .45
+        inner += T(X, 106, a, 's6', HS, TXT, ls=-.8) + accent(X + measure(a, 's6', HS, -.8) + 4, 106, 'in four moves.', HS * 1.15)
+        top = 150
+    n = len(STEPS)
+    DUR = 6.0
+    if mob:
+        CW, gap = W - X - 96, 18
+        hs = [64 + len(wrap(st[2], 's4', 21, CW - 40)) * 30 + 22 for st in STEPS]
+        cards, y_ = [], top
+        for h_ in hs:
+            cards.append((X + 66, y_))
+            y_ += h_ + gap
+        nodes = [(X + 28, cy + h_ / 2) for (cx, cy), h_ in zip(cards, hs)]
+        track = f'M{nodes[0][0]},{nodes[0][1]} V{nodes[-1][1]}'
+        H = int(y_ - gap + 40)
+    else:
+        CW, CH, gap = 254, 214, 32
+        cards = [(X + i * (CW + gap), top + 36) for i in range(n)]
+        nodes = [(cx + CW / 2, top + 36) for cx, _ in cards]
+        track = f'M{nodes[0][0]},{nodes[0][1]} H{nodes[-1][0]}'
+        H = int(top + 36 + CH + 44)
+    inner += (f'<path d="{track}" stroke="#fff" stroke-opacity=".1" stroke-width="2"/>'
+              f'<path d="{track}" stroke="url(#pri)" stroke-width="2.5" stroke-dasharray="6 10" class="flow"/>')
+    css += '.flow{animation:flow 1.2s linear infinite}@keyframes flow{to{stroke-dashoffset:-16}}'
+    for i, ((key, title, desc, hue, ic), (cx, cy), (nx, ny)) in enumerate(zip(STEPS, cards, nodes)):
+        c = HUES[hue]
+        k0 = i / (n - 1)
+        lit = (f'values="0;0;1;1;0" keyTimes="0;{max(0, k0 - .001):.3f};{min(1, k0 + .02):.3f};{min(1, k0 + .22):.3f};1"' if i < n - 1
+               else 'values="0;0;1;1" keyTimes="0;.979;.99;1"')
+        if mob:
+            CH = hs[i]
+        inner += card_bg(cx, cy, CW, CH, 18)
+        inner += (f'<rect x="{cx + 1}" y="{cy + 1}" width="{CW - 2}" height="{CH - 2}" rx="18" stroke="{c}" stroke-width="2" opacity="0" filter="url(#glow)">'
+                  f'<animate attributeName="opacity" {lit} dur="{DUR}s" repeatCount="indefinite"/></rect>')
+        ix, iy = (cx + 20, cy + 22) if not mob else (cx + 18, cy + 18)
+        inner += f'<g transform="translate({ix} {iy}) scale(1.15)">{step_icon(ic, c)}</g>'
+        inner += T(cx + CW - 18, cy + 40 if not mob else cy + 36, f'0{i + 1}', 'i4', 40, '#fff', 'end', extra=' fill-opacity=".18"')
+        if mob:
+            inner += T(cx + 70, cy + 42, title, 's6', 28, TXT) + T(cx + 70 + measure(title, 's6', 28) + 12, cy + 42, key, 'm7', 13, c, ls=1.8)
+            dy = cy + 54
+            for ln in wrap(desc, 's4', 21, CW - 40):
+                dy += 30
+                inner += T(cx + 18, dy, ln, 's4', 21, BODY)
         else:
-            ev.append((t, t, t + .25))
-            t += .45
-    TT = t + 5
-    D = t + 1.6
-    pct = lambda s: f'{s / TT * 100:.3f}%'
-    css = (f'.all{{animation:all {TT:.2f}s linear infinite}}@keyframes all{{0%,{pct(TT - 1.2)}{{opacity:1}}{pct(TT - .4)},100%{{opacity:0}}}}'
-           '.blk{animation:blink 1s infinite}')
-    lines_svg, covers = '', ''
-    for i, ((kind, content), (p, s, e)) in enumerate(zip(lines, ev)):
-        y = Y0 + i * LH
-        x = X0 if kind != 'out' else X0 + plen * CW
-        segs = (P + [(content, TXT, 400)]) if kind in ('cmd', 'idle') else content
-        lines_svg += f'<text x="{x}" y="{y}" class="m" font-size="{FS}" xml:space="preserve">' + ''.join(
-            f'<tspan fill="{c}" font-weight="{w}">{esc(tx)}</tspan>' for tx, c, w in segs) + '</text>'
-        top, hh = y - FS * 1.25, FS * 1.7
-        cx = X0 + plen * CW
-        n = len(content) if isinstance(content, str) else 0
-        if kind in ('cmd', 'idle'):
-            css += f'.p{i}{{animation:p{i} {TT:.2f}s linear infinite}}@keyframes p{i}{{0%,{pct(p - .001)}{{opacity:1}}{pct(p)},100%{{opacity:0}}}}'
-            covers += f'<rect class="p{i}" x="{X0 - 4}" y="{top:.1f}" width="{plen * CW + 4:.1f}" height="{hh:.1f}" fill="{TB}"/>'
-            end_state = 'translateX(1300px)' if kind == 'cmd' else f'translateX({n * CW:.1f}px)'
-            css += (f'.c{i}{{animation:c{i} {TT:.2f}s infinite}}@keyframes c{i}{{0%{{transform:translateX(0)}}'
-                    f'{pct(s)}{{transform:translateX(0);animation-timing-function:steps({n},end)}}'
-                    f'{pct(e)}{{transform:translateX({n * CW:.1f}px);animation-timing-function:steps(1,end)}}'
-                    f'{pct(e + .01)},100%{{transform:{end_state}}}}}')
-            caret = f'x="{cx + 1:.1f}" y="{y - FS * .9:.1f}" width="{CW * .55:.1f}" height="{FS * 1.15:.1f}" fill="{A1}"'
-            if kind == 'cmd':
-                css += f'.k{i}{{animation:k{i} {TT:.2f}s infinite}}@keyframes k{i}{{0%,{pct(p - .001)}{{opacity:0}}{pct(p)},{pct(e)}{{opacity:1}}{pct(e + .01)},100%{{opacity:0}}}}'
-                cur = f'<rect class="k{i}" {caret}/>'
-            else:
-                css += f'.k{i}{{animation:k{i} {TT:.2f}s infinite}}@keyframes k{i}{{0%,{pct(p - .001)}{{opacity:0}}{pct(p)},100%{{opacity:1}}}}'
-                cur = f'<g class="k{i}"><rect class="blk" {caret}/></g>'
-            covers += f'<g class="c{i}"><rect x="{cx:.1f}" y="{top:.1f}" width="{W}" height="{hh:.1f}" fill="{TB}"/>{cur}</g>'
-        else:
-            css += (f'.c{i}{{animation:c{i} {TT:.2f}s infinite}}@keyframes c{i}{{0%{{transform:translateX(0)}}'
-                    f'{pct(s)}{{transform:translateX(0);animation-timing-function:steps(5,end)}}{pct(e)},100%{{transform:translateX({W}px)}}}}')
-            covers += f'<rect class="c{i}" x="{x - 4:.1f}" y="{top:.1f}" width="{W}" height="{hh:.1f}" fill="{TB}"/>'
-    css = css.replace(f'{TT:.2f}s infinite}}', f'{TT:.2f}s -{D:.2f}s infinite}}').replace(f'{TT:.2f}s linear infinite}}', f'{TT:.2f}s linear -{D:.2f}s infinite}}')
-    chrome = (f'<rect width="{W}" height="{H}" fill="{TB}"/><rect width="{W}" height="{TOP}" fill="#0b1526"/>'
-              f'<rect y="{TOP}" width="{W}" height="1" fill="#fff" fill-opacity=".07"/>'
-              + ''.join(f'<circle cx="{X0 + 2 + k * 20}" cy="{TOP / 2}" r="6" fill="{c}"/>' for k, c in enumerate(['#ff5f57', '#febc2e', '#28c840']))
-              + T(W / 2, TOP / 2 + cap('m4', 14) / 2, 'farzeen@techzeen: ~', 'm4', 14, MUTED, 'middle'))
-    inner = chrome + f'<g class="all">{lines_svg}{covers}</g>'
-    pdefs, body, pcss = panel(W, H, inner, [], rx=18, fill=TB, comet=(A1, 9))
+            inner += T(cx + 20, cy + 102, title, 's6', 28, TXT) + T(cx + 22, cy + 72, key, 'm7', 11.5, c, ls=2)
+            dy = cy + 112
+            for ln in wrap(desc, 's4', 16.5, CW - 40):
+                dy += 24
+                inner += T(cx + 20, dy, ln, 's4', 16.5, BODY)
+        # node on the track
+        inner += (f'<circle cx="{nx}" cy="{ny}" r="11" fill="#07101d" stroke="{c}" stroke-width="2"/>'
+                  f'<circle cx="{nx}" cy="{ny}" r="5" fill="{c}"/>'
+                  f'<circle cx="{nx}" cy="{ny}" r="11" stroke="{c}" stroke-width="2" opacity="0"><animate attributeName="r" values="11;24" dur="{DUR}s" repeatCount="indefinite"/>'
+                  f'<animate attributeName="opacity" {lit} dur="{DUR}s" repeatCount="indefinite"/></circle>')
+    inner += (f'<circle r="7" fill="#fff" filter="url(#glow)"><animateMotion path="{track}" dur="{DUR}s" repeatCount="indefinite"/></circle>'
+              f'<circle r="16" fill="{A2}" opacity=".25"><animateMotion path="{track}" dur="{DUR}s" repeatCount="indefinite"/></circle>')
+    blobs = ([(W, 120, 320, 260, 'cyan', .2, -30, 30, 17), (0, H, 300, 300, 'emerald', .16, 30, -30, 21)] if mob
+             else [(1100, 80, 420, 220, 'cyan', .2, -50, 20, 17), (120, H, 420, 220, 'emerald', .14, 50, -20, 21)])
+    pdefs, body, pcss = panel(W, H, inner, blobs, grid_at=(W * .7, 80))
     return doc(W, H, body, css + pcss, pdefs)
 
 
@@ -868,7 +922,7 @@ def streak_banner(mob):
         inner += T(X, base + 50, 'days of daily content.', 's6', 26, TXT)
         inner += accent(X, base + 98, 'Zero days skipped.', 46)
         cy0 = base + 130
-        for i, t in enumerate(['100% FREE', 'URDU / HINDI', 'ZERO → PRODUCTION']):
+        for i, t in enumerate(['100% FREE', 'URDU / HINDI', f'{LESSONS} LESSONS']):
             p, w = pill(0, 0, t, 'm7', 12, 34, 14, dot=[A1, A2, A3][i], ls=1.4, col=TXT)
             inner += f'<g transform="translate({X + [0, 136, 290][i]} {cy0})">{p}</g>'
         gy = cy0 + 62
@@ -879,7 +933,7 @@ def streak_banner(mob):
         inner += accent(X, base + 104, 'Zero days skipped.', 54)
         cy0 = base + 136
         cx = X
-        for i, t in enumerate(['100% FREE', 'URDU / HINDI', 'ZERO → PRODUCTION']):
+        for i, t in enumerate(['100% FREE', 'URDU / HINDI', f'{LESSONS} LESSONS']):
             p, w = pill(0, 0, t, 'm7', 12, 34, 14, dot=[A1, A2, A3][i], ls=1.4, col=TXT)
             inner += f'<g transform="translate({cx:.1f} {cy0})">{p}</g>'
             cx += w + 10
@@ -901,54 +955,72 @@ def streak_banner(mob):
 
 
 ROADMAPS = [
-    ('DevOps Full Course: Zero to Hero', 'DEVOPS', 'cyan', playlist('PL5OhSdfH4uDsyUM02ZHl2mOYBpihCYsml')),
-    ('AI Engineer 360°', 'AI', 'emerald', playlist('PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t')),
-    ('Cyber Security: Zero to Pro', 'SECURITY', 'rose', playlist('PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY')),
-    ('React Native Mastery', 'MOBILE', 'blue', playlist('PL5OhSdfH4uDuUpj3fwknoUVBkT2oMXyOl')),
-    ('AI Mob App Engineer', 'MOBILE', 'violet', LINKS['playlists']),
-    ('Nest JS: Backend Pro', 'BACKEND', 'amber', playlist('PL5OhSdfH4uDt6iG-qze_Q3qgik6VKHeRU')),
-    ('n8n AI: Agents & Automation', 'AUTOMATION', 'emerald', playlist('PL5OhSdfH4uDvUeV9hOqg1XEl3IPMyteZu')),
-    ('Nest JS Microservices', 'BACKEND', 'amber', playlist('PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8')),
-    ('Next JS: Full-Stack Mastery', 'FULL-STACK', 'blue', playlist('PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos')),
+    ('DevOps Full Course: Zero to Hero', 'DEVOPS', 'cyan', playlist('PL5OhSdfH4uDsyUM02ZHl2mOYBpihCYsml'), 'devops', 130),
+    ('AI Engineer 360°', 'AI', 'emerald', playlist('PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t'), 'ai360', 60),
+    ('Cyber Security: Zero to Pro', 'SECURITY', 'rose', playlist('PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY'), 'cyber', 84),
+    ('React Native Mastery', 'MOBILE', 'blue', playlist('PL5OhSdfH4uDuUpj3fwknoUVBkT2oMXyOl'), 'reactnative', 62),
+    ('AI Mob App Engineer', 'MOBILE · AI', 'violet', playlist('PLIKgFOVIOd1Y'), 'aimobile', 50),
+    ('Nest JS: Backend Pro', 'BACKEND', 'rose', playlist('PL5OhSdfH4uDt6iG-qze_Q3qgik6VKHeRU'), 'nestjs', 51),
+    ('n8n AI: Agents & Automation', 'AUTOMATION', 'amber', playlist('PL5OhSdfH4uDvUeV9hOqg1XEl3IPMyteZu'), 'n8n', 35),
+    ('Nest JS Microservices', 'ARCHITECTURE', 'emerald', playlist('PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8'), 'microservices', 35),
+    ('Next JS: Full-Stack Mastery', 'FULL-STACK', 'blue', playlist('PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos'), 'nextjs', 67),
 ]
+YT_RED = '#ff0033'
 
 
 def roadmap_tile(i, item, all_tile=False):
-    H = 136
+    W, P = TW, 12
+    TX, TY, TWD = P, 22, TW - 2 * P
+    THH = TWD * 9 / 16
+    H = int(TY + THH + 130)
+    inner = ''
     if all_tile:
-        title, tag, hue = 'All playlists on YouTube', 'FREE FOREVER', 'cyan'
+        title, tag, hue, count = 'All roadmaps on YouTube', 'ALL ROADMAPS', 'cyan', None
     else:
-        title, tag, hue, _ = item
+        title, tag, hue, _, key, count = item
     c = HUES[hue]
-    inner = f'<ellipse class="tb" cx="60" cy="{H / 2}" rx="150" ry="110" fill="url(#h_{hue})" opacity=".22"/>'
-    # play button with ripples
-    cx, cy = 52, 58
-    inner += ''.join(f'<circle cx="{cx}" cy="{cy}" r="24" stroke="{c}" stroke-width="1.6" opacity="0">'
-                     f'<animate attributeName="r" values="24;44" dur="2.4s" begin="{k * .8}s" repeatCount="indefinite"/>'
-                     f'<animate attributeName="opacity" values=".8;0" dur="2.4s" begin="{k * .8}s" repeatCount="indefinite"/></circle>' for k in range(3))
-    inner += f'<circle cx="{cx}" cy="{cy}" r="24" fill="{c}"/>'
+    # the playlist "stack" — the shape YouTube uses for playlists
+    inner += (f'<rect x="{TX + 28}" y="{TY - 14}" width="{TWD - 56}" height="12" rx="6" fill="{c}" fill-opacity=".22"/>'
+              f'<rect x="{TX + 14}" y="{TY - 8}" width="{TWD - 28}" height="12" rx="6" fill="{c}" fill-opacity=".42"/>')
+    media = ''
     if all_tile:
-        inner += f'<path d="M{cx - 8} {cy}h16M{cx} {cy - 8}v16" stroke="{INK}" stroke-width="3" stroke-linecap="round"/>'
+        hw, hh = TWD / 2, THH / 2
+        for k, key in enumerate(['devops', 'ai360', 'cyber', 'nextjs']):
+            media += f'<image class="kb2" href="{jpg(f"thumb-{key}.jpg")}" x="{TX + (k % 2) * hw:.1f}" y="{TY + (k // 2) * hh:.1f}" width="{hw:.1f}" height="{hh:.1f}" preserveAspectRatio="xMidYMid slice"/>'
+        media += (f'<rect x="{TX}" y="{TY}" width="{TWD}" height="{THH:.1f}" fill="#050a12" fill-opacity=".66"/>'
+                  + T(TX + TWD / 2, TY + THH / 2 + 8, '9', 's6', 76, '#fff', 'middle', ls=-2)
+                  + T(TX + TWD / 2, TY + THH / 2 + 42, 'ROADMAPS · ' + LESSONS + ' LESSONS', 'm7', 12, '#dfe9f7', 'middle', ls=2.4))
     else:
-        inner += f'<path d="M{cx - 6} {cy - 9}v18l15-9z" fill="{INK}"/>'
-    lines = wrap(title, 's6', 18, TW - 100 - 22)
-    ty = 46 if len(lines) == 1 else 36
-    inner += T(98, ty - 18, '★ ALL' if all_tile else f'{i + 1:02d}', 'm7', 11.5, c, ls=1.6)
-    tgw = measure(tag, 'm7', 10.5, 1.4) + 24
-    inner += (f'<rect x="{TW - 20 - tgw:.1f}" y="{ty - 33}" width="{tgw:.1f}" height="22" rx="11" fill="{c}" fill-opacity=".12" stroke="{c}" stroke-opacity=".45"/>'
-              + T(TW - 20 - tgw / 2, ty - 18, tag, 'm7', 10.5, c, 'middle', ls=1.4))
-    for k, ln in enumerate(lines):
-        inner += T(98, ty + 6 + k * 24, ln, 's6', 18, TXT)
-    # zero → production progress bar
-    by = H - 30
-    inner += (T(22, by - 10, 'ZERO', 'm7', 10, DIM, ls=1.4) + T(TW - 22, by - 10, 'PRODUCTION', 'm7', 10, DIM, 'end', ls=1.4)
-              + f'<rect x="22" y="{by}" width="{TW - 44}" height="5" rx="2.5" fill="#fff" fill-opacity=".07"/>'
-              f'<rect class="pg" x="22" y="{by}" width="{TW - 44}" height="5" rx="2.5" fill="{c}" style="animation-delay:{i * .35:.2f}s"/>')
-    css = ('.pg{transform-box:fill-box;transform-origin:left;animation:pg 4.2s cubic-bezier(.6,0,.2,1) infinite}'
-           '@keyframes pg{0%{transform:scaleX(.02)}60%,85%{transform:scaleX(1)}100%{transform:scaleX(1);opacity:0}}'
-           '.tb{animation:tb 7s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes tb{to{transform:translate(30px,0) scale(1.2)}}')
-    pdefs, body, pcss = panel(TW, H, inner, [], rx=18, grid_at=(60, 60), fill=SURF, comet=(c, 9 + i * .5) if all_tile else None)
-    return doc(TW, H, body, css + pcss, pdefs)
+        media += f'<image class="kb" href="{jpg(f"thumb-{key}.jpg")}" x="{TX}" y="{TY}" width="{TWD}" height="{THH:.1f}" preserveAspectRatio="xMidYMid slice"/>'
+    media += (f'<g transform="rotate(20 {TX + TWD / 2} {TY + THH / 2:.0f})"><rect class="thsh" x="{TX - 260}" y="{TY - 220}" width="110" height="660" fill="url(#sheen)"/></g>'
+              f'<rect x="{TX}" y="{TY + THH - 4:.1f}" width="{TWD}" height="4" fill="#fff" fill-opacity=".28"/>'
+              f'<rect class="wb" x="{TX}" y="{TY + THH - 4:.1f}" width="{TWD}" height="4" fill="{YT_RED}" style="animation-delay:{-i * .9:.1f}s"/>')
+    if count:
+        chip, cw_, ch_ = glass_chip(TX + TWD - 10, TY + THH - 40, f'{count}+ LESSONS', 11, icon='play', anchor='end')
+        media += chip
+    inner += (f'<clipPath id="tc"><rect x="{TX}" y="{TY}" width="{TWD}" height="{THH:.1f}" rx="14"/></clipPath>'
+              f'<g clip-path="url(#tc)">{media}</g>'
+              f'<rect x="{TX + .5}" y="{TY + .5}" width="{TWD - 1}" height="{THH - 1:.1f}" rx="14" stroke="#fff" stroke-opacity=".14"/>')
+    # info
+    iy = TY + THH
+    inner += T(22, iy + 36, '★' if all_tile else f'{i + 1:02d}', 'm7', 12, c, ls=1.6)
+    tw_ = measure(tag, 'm7', 10.5, 1.4) + 22
+    inner += (f'<rect x="52" y="{iy + 22:.1f}" width="{tw_:.1f}" height="21" rx="10.5" fill="{c}" fill-opacity=".12" stroke="{c}" stroke-opacity=".45"/>'
+              + T(52 + tw_ / 2, iy + 36.5, tag, 'm7', 10.5, c, 'middle', ls=1.4))
+    for k, ln in enumerate(wrap(title, 's6', 19.5, W - 44)[:2]):
+        inner += T(22, iy + 70 + k * 24, ln, 's6', 19.5, TXT)
+    meta = 'HINDI / URDU · FREE' if not all_tile else 'YOUTUBE · FREE FOREVER'
+    inner += T(22, H - 20, meta, 'm7', 10.5, MUTED, ls=1.4)
+    cta = 'Start learning' if not all_tile else 'Browse all'
+    cw_ = measure(cta, 's6', 14)
+    inner += (T(W - 44 - cw_, H - 20, cta, 's6', 14, c)
+              + f'<g class="nudge"><path d="M{W - 36:.1f} {H - 25}h12m-4.5-4.5l4.5 4.5-4.5 4.5" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>')
+    css = ('.kb{transform-box:fill-box;transform-origin:center;animation:kb 14s ease-in-out infinite alternate}@keyframes kb{to{transform:scale(1.09)}}'
+           '.kb2{transform-box:fill-box;transform-origin:center;animation:kb 10s ease-in-out infinite alternate}'
+           f'.thsh{{animation:thsh 6.5s ease-in-out {i * .6:.1f}s infinite}}@keyframes thsh{{0%{{transform:translateX(0)}}40%,100%{{transform:translateX({W + 520}px)}}}}'
+           '.wb{transform-box:fill-box;transform-origin:left;animation:wb 9s linear infinite}@keyframes wb{from{transform:scaleX(0)}to{transform:scaleX(1)}}')
+    pdefs, body, pcss = panel(W, H, inner, [(W * .5, 0, W * .6, 60, hue, .25, 0, 10, 9)], rx=20, grid_at=(W * .8, H - 60), fill=SURF, comet=(c, 9 + i * .4))
+    return doc(W, H, body, css + pcss, pdefs)
 
 
 # ── 8. REAL STORIES ───────────────────────────────────────────────────────────
@@ -1193,7 +1265,7 @@ def cta(mob):
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     print('Building assets ->', os.path.normpath(OUT))
-    for name, fn in [('hero', hero), ('stats', stats), ('terminal', terminal), ('streak', streak_banner),
+    for name, fn in [('hero', hero), ('stats', stats), ('method', method), ('streak', streak_banner),
                      ('featured', featured), ('tools', tools), ('cta', cta)]:
         write(f'{name}.svg', fn(False))
         write(f'{name}-m.svg', fn(True))
