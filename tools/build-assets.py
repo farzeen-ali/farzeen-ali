@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Generates every animated SVG used by README.md.
 
-Edit the content below, then run:  python tools/build-assets.py   (needs: pip install fonttools brotli)
+    pip install fonttools brotli uharfbuzz
+    python tools/build-assets.py
 
-All assets share one brand system — colors, motion and three embedded typefaces (subset per file,
-so they render identically on every OS):
-  TZ Display = Unbounded · TZ Sans = Space Grotesk · TZ Mono = JetBrains Mono   (fonts: tools/fonts, OFL)
+Design system (v4)
+  * One brand colour — Techzeen purple #7e15f7 — on deep black, white type. No neon rainbow.
+  * Type: Bricolage Grotesque (display) · Geist (body) · Geist Mono (labels) · Instrument Serif italic (accents),
+    the same family as thetechzeen.com. Fonts are subset per file and embedded, so every OS renders the same.
+  * Signature motion: rolling type — the name spins like a slot machine and lands back on itself,
+    the day count rolls like an odometer. Everything else stays calm.
+  * Every section is generated twice: <name>.svg (1200px wide, laptops) and <name>-m.svg (640px, phones).
+    README.md swaps them with <picture media="(max-width: 767px)">.
 """
 import base64
 import html
@@ -15,6 +21,7 @@ import os
 import random
 import re
 
+import uharfbuzz as hb
 from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 
@@ -23,71 +30,104 @@ OUT = os.path.join(HERE, '..', 'assets')
 FONT_DIR = os.path.join(HERE, 'fonts')
 
 STREAK = '1,000+'
+EMAIL = 'info@thetechzeen.com'
 
 # ── Brand tokens ──────────────────────────────────────────────────────────────
-BODY = '#0a0614'
-LINE, V, M, C, G, A = '#2b1a4a', '#8b3dff', '#ff3df2', '#22e4ff', '#5cffb0', '#ffb547'
-TXT, MUT, DIM = '#f5efff', '#cfc4ea', '#a493cc'
-
-
-def tc(col):
-    """Text-safe tint: deep violet is too dark for small text on the dark cards."""
-    return '#bf9bff' if col == V else col
+PURPLE, PUR, LAV, PALE = '#7e15f7', '#9d5cff', '#c9b3ff', '#efe8ff'
+INDIGO, ORCHID, MINT = '#3b1fd9', '#b33bff', '#3ddc97'
+WHITE, BODY, MUTED = '#ffffff', '#cdc5e4', '#958cb6'
+BASE_TOP, BASE_BOT = '#0d091c', '#07050e'
+TILE = '#130d26'
 
 FONTS = {  # key: (family, weight, file)
-    'd8': ('TZ Display', 800, 'Unbounded-ExtraBold.ttf'),
-    'd5': ('TZ Display', 500, 'Unbounded-Medium.ttf'),
-    's4': ('TZ Sans', 400, 'SpaceGrotesk-Regular.ttf'),
-    's6': ('TZ Sans', 600, 'SpaceGrotesk-SemiBold.ttf'),
-    'm4': ('TZ Mono', 400, 'JetBrainsMono-Regular.ttf'),
-    'm7': ('TZ Mono', 700, 'JetBrainsMono-Bold.ttf'),
+    'd8': ('TZ Display', 800, 'BricolageGrotesque-ExtraBold.ttf'),
+    's4': ('TZ Sans', 400, 'Geist-Regular.ttf'),
+    's6': ('TZ Sans', 600, 'Geist-SemiBold.ttf'),
+    'm4': ('TZ Mono', 400, 'GeistMono-Regular.ttf'),
+    'm7': ('TZ Mono', 700, 'GeistMono-Bold.ttf'),
+    'i4': ('TZ Serif', 400, 'InstrumentSerif-Italic.ttf'),
 }
-CLASS_FAMILY = {'d': 'TZ Display', 's': 'TZ Sans', 'm': 'TZ Mono'}
+CLASS_FAMILY = {'d': 'TZ Display', 's': 'TZ Sans', 'm': 'TZ Mono', 'i': 'TZ Serif'}
 FALLBACK = {'d': "'Segoe UI Black', 'Arial Black', sans-serif",
             's': "'Segoe UI', 'Helvetica Neue', Arial, sans-serif",
-            'm': "Consolas, Menlo, 'DejaVu Sans Mono', monospace"}
+            'm': "Consolas, Menlo, 'DejaVu Sans Mono', monospace",
+            'i': "Georgia, 'Times New Roman', serif"}
 
 BASE_CSS = (
-    ''.join(f".{k}{{font-family:'{CLASS_FAMILY[k]}',{FALLBACK[k]}}}" for k in 'dsm') +
-    '@keyframes run{to{stroke-dashoffset:-1000}}'
-    '@keyframes pulse{0%,100%{opacity:1}50%{opacity:.2}}'
-    '@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}'
-    '.pulse{animation:pulse 1.6s ease-in-out infinite}'
+    ''.join(f".{k}{{font-family:'{CLASS_FAMILY[k]}',{FALLBACK[k]}}}" for k in 'dsmi') +
+    '@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}'
+    '.pulse{animation:pulse 1.8s ease-in-out infinite}'
 )
 
-COMMON_DEFS = f'''<linearGradient id="brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{C}"/><stop offset=".5" stop-color="{V}"/><stop offset="1" stop-color="{M}"/></linearGradient>
-<linearGradient id="hot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{C}"/><stop offset=".45" stop-color="#b98cff"/><stop offset="1" stop-color="{M}"/></linearGradient>
-<linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#140a29"/><stop offset="1" stop-color="#080411"/></linearGradient>
-<linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cdb2ff"/></linearGradient>
+COMMON_DEFS = f'''<linearGradient id="base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{BASE_TOP}"/><stop offset="1" stop-color="{BASE_BOT}"/></linearGradient>
+<linearGradient id="edge" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="gP"><stop offset="0" stop-color="{PURPLE}" stop-opacity="1"/><stop offset="1" stop-color="{PURPLE}" stop-opacity="0"/></radialGradient>
+<radialGradient id="gI"><stop offset="0" stop-color="{INDIGO}" stop-opacity="1"/><stop offset="1" stop-color="{INDIGO}" stop-opacity="0"/></radialGradient>
+<radialGradient id="gO"><stop offset="0" stop-color="{ORCHID}" stop-opacity="1"/><stop offset="1" stop-color="{ORCHID}" stop-opacity="0"/></radialGradient>
+<radialGradient id="gL"><stop offset="0" stop-color="{LAV}" stop-opacity="1"/><stop offset="1" stop-color="{LAV}" stop-opacity="0"/></radialGradient>
+<linearGradient id="hiP" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a45ff"/><stop offset="1" stop-color="#6a0fe0"/></linearGradient>
+<pattern id="grid" width="56" height="56" patternUnits="userSpaceOnUse"><path d="M56 0H0V56" stroke="#fff" stroke-opacity=".05"/></pattern>
 <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .07 0"/></filter>'''
+<filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .05 0"/></filter>'''
 
 
-# ── Fonts: measuring + per-file subsetting ────────────────────────────────────
-_tt = {}
+# ── Fonts: shaping (kerning-exact), measuring, per-file subsetting ────────────
+_hb, _tt = {}, {}
 
 
-def tt(k):
-    if k not in _tt:
-        _tt[k] = TTFont(os.path.join(FONT_DIR, FONTS[k][2]))
-    return _tt[k]
+def _font(k):
+    if k not in _hb:
+        face = hb.Face(hb.Blob.from_file_path(os.path.join(FONT_DIR, FONTS[k][2])))
+        _hb[k] = (hb.Font(face), face.upem)
+    return _hb[k]
+
+
+def shape(text, k, size, ls=0.0):
+    """[(char, x, advance)] in px with kerning applied, and the total width."""
+    font, upem = _font(k)
+    buf = hb.Buffer()
+    buf.add_str(text)
+    buf.guess_segment_properties()
+    hb.shape(font, buf, {'kern': True, 'liga': False})
+    sc, x, out = size / upem, 0.0, []
+    for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+        adv = pos.x_advance * sc
+        out.append((text[info.cluster], x + pos.x_offset * sc, adv))
+        x += adv + ls
+    return out, (x - ls if out else 0.0)
 
 
 def measure(text, k, size, ls=0.0):
-    f = tt(k)
-    cmap, hm, upm = f.getBestCmap(), f['hmtx'], f['head'].unitsPerEm
-    return sum(hm[cmap.get(ord(ch), cmap[32])][0] for ch in text) * size / upm + ls * len(text)
+    return shape(text, k, size, ls)[1]
 
 
 def fit(text, k, size, ls, maxw, where):
     w = measure(text, k, size, ls)
-    if w > maxw:
+    if w > maxw + .5:
         print(f'  ! overflow in {where}: "{text}" {w:.0f}px > {maxw:.0f}px')
     return w
 
 
+def fit_size(text, k, maxw, cap, ls_em=0.0):
+    return min(cap, maxw / (measure(text, k, 1) + ls_em * len(text)))
+
+
 def cap_height(k, size):
-    return tt(k)['OS/2'].sCapHeight * size / tt(k)['head'].unitsPerEm
+    if k not in _tt:
+        _tt[k] = TTFont(os.path.join(FONT_DIR, FONTS[k][2]))
+    return _tt[k]['OS/2'].sCapHeight * size / _tt[k]['head'].unitsPerEm
+
+
+def wrap(text, k, size, maxw):
+    lines, cur = [], ''
+    for w in text.split(' '):
+        t = f'{cur} {w}'.strip()
+        if cur and measure(t, k, size) > maxw:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = t
+    return lines + [cur]
 
 
 def font_faces(body):
@@ -103,9 +143,10 @@ def font_faces(body):
             continue
         opts = Options()
         opts.flavor = 'woff2'
-        opts.layout_features = ['kern', 'liga', 'calt']
+        opts.layout_features = ['kern']
         opts.name_IDs = []
         opts.hinting = False
+        opts.drop_tables += ['meta']
         f = TTFont(os.path.join(FONT_DIR, file))
         sub = Subsetter(opts)
         sub.populate(text=''.join(chars))
@@ -130,647 +171,649 @@ def doc(w, h, body, css='', defs=''):
 def write(name, content):
     with open(os.path.join(OUT, name), 'w', encoding='utf-8', newline='\n') as f:
         f.write(content)
-    print(f'  {name:<22} {len(content) / 1024:6.1f} KB')
+    print(f'  {name:<20} {len(content) / 1024:6.1f} KB')
 
 
-# ── Shared pieces ─────────────────────────────────────────────────────────────
-def card(x, y, w, h, rx=22, delay=0.0, dur=8, fill='url(#card)'):
-    """Glass card with a comet of light orbiting its border."""
-    r = f'x="{x + .5}" y="{y + .5}" width="{w - 1}" height="{h - 1}" rx="{rx}"'
-    return (f'<rect {r} fill="{fill}" stroke="{LINE}"/>'
-            f'<rect {r} pathLength="1000" stroke="url(#brand)" stroke-width="2" stroke-linecap="round" '
-            f'stroke-dasharray="70 930" style="animation:run {dur}s linear -{delay:.2f}s infinite"/>')
+# ── Shared building blocks ────────────────────────────────────────────────────
+def panel(W, H, inner, blobs, rx=34, grid_center=None):
+    """Section card: deep base, drifting aurora blobs, a fading hairline grid, grain, a lit top edge.
+
+    blobs: (cx, cy, rx, ry, gradient-id, opacity, dx, dy, seconds)
+    """
+    css, glow = '', ''
+    for i, (cx, cy, bx, by, gid, op, dx, dy, s) in enumerate(blobs):
+        css += (f'.au{i}{{animation:au{i} {s}s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}}'
+                f'@keyframes au{i}{{to{{transform:translate({dx}px,{dy}px) scale(1.12)}}}}')
+        glow += f'<ellipse class="au{i}" cx="{cx}" cy="{cy}" rx="{bx}" ry="{by}" fill="url(#{gid})" opacity="{op}"/>'
+    gx, gy = grid_center or (W / 2, H * .42)
+    defs = (f'<clipPath id="pc"><rect width="{W}" height="{H}" rx="{rx}"/></clipPath>'
+            f'<radialGradient id="gm" cx="{gx / W:.3f}" cy="{gy / H:.3f}" r=".62"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>'
+            f'<mask id="gridMask"><rect width="{W}" height="{H}" fill="url(#gm)"/></mask>')
+    body = (f'<g clip-path="url(#pc)"><rect width="{W}" height="{H}" fill="url(#base)"/>{glow}'
+            f'<rect width="{W}" height="{H}" fill="url(#grid)" mask="url(#gridMask)"/>{inner}'
+            f'<rect width="{W}" height="{H}" filter="url(#grain)"/></g>'
+            f'<rect x=".75" y=".75" width="{W - 1.5}" height="{H - 1.5}" rx="{rx}" stroke="#fff" stroke-opacity=".12" stroke-width="1.5"/>'
+            f'<rect x="{W * .18:.0f}" y="0" width="{W * .64:.0f}" height="1.5" fill="url(#edge)"/>')
+    return defs, body, css
 
 
-def hexmark(cx, cy, r, label='FA'):
-    pts = ' '.join(f'{cx + r * math.cos(math.radians(-90 + 60 * k)):.1f},{cy + r * math.sin(math.radians(-90 + 60 * k)):.1f}'
-                   for k in range(6))
-    size = r * .6
-    return (f'<circle cx="{cx}" cy="{cy}" r="{r * 1.38:.1f}" stroke="url(#brand)" stroke-width="1.2" stroke-dasharray="3 7" opacity=".7">'
-            f'<animateTransform attributeName="transform" type="rotate" from="0 {cx} {cy}" to="360 {cx} {cy}" dur="14s" repeatCount="indefinite"/></circle>'
-            f'<polygon points="{pts}" fill="#0f0820" stroke="url(#brand)" stroke-width="2"/>'
-            f'<text x="{cx}" y="{cy + cap_height("d8", size) / 2:.1f}" text-anchor="middle" class="d" font-size="{size:.1f}" font-weight="800" fill="url(#ink)">{label}</text>')
+def kicker(x, y, num, label, size=18, anchor='start'):
+    t = f'{num} / {label}'
+    w = measure(t, 'm7', size, size * .22) + size * 1.4
+    sx = x - w / 2 if anchor == 'middle' else x
+    return (f'<rect x="{sx:.1f}" y="{y - size * .78:.1f}" width="{size * .7:.1f}" height="{size * .7:.1f}" rx="2" fill="{PURPLE}"/>'
+            f'<text x="{sx + size * 1.4:.1f}" y="{y}" class="m" font-size="{size}" font-weight="700" letter-spacing="{size * .22:.1f}" fill="{LAV}">{esc(t)}</text>')
 
 
-ICONS = {  # drawn in a 44×44 box
-    'flame': f'<path d="M22 7c4 6 10 9.5 10 17.5a10 10 0 0 1-20 0c0-5 3-7.5 5-10.5 1 3 2 4.5 4 4.5-1-4 0-8.5 1-11.5z" stroke="{A}" stroke-width="2" stroke-linejoin="round"><animate attributeName="opacity" values="1;.55;1;.8;1" dur="1.2s" repeatCount="indefinite"/></path>',
-    'play': f'<rect x="9" y="12" width="26" height="20" rx="5" stroke="{C}" stroke-width="2"/><path d="M19 17.5v9l7.5-4.5z" fill="{C}"/>',
-    'layers': f'<path d="M22 9l13 7-13 7-13-7z" stroke="{V}" stroke-width="2" stroke-linejoin="round"/><path d="M9 22l13 7 13-7M9 28l13 7 13-7" stroke="{M}" stroke-width="2" stroke-linejoin="round"/>',
-    'crown': f'<path d="M9 31l2-16 7 6 4-10 4 10 7-6 2 16z" stroke="{G}" stroke-width="2" stroke-linejoin="round"/><circle cx="22" cy="25" r="2" fill="{G}"/>',
-    'cap': f'<path d="M5 18l17-8 17 8-17 8z" stroke="{V}" stroke-width="2" stroke-linejoin="round"/><path d="M12 22v7c3 3 7 4 10 4s7-1 10-4v-7M37 19v9" stroke="{V}" stroke-width="2" stroke-linecap="round"/>',
-    'blueprint': f'<rect x="9" y="9" width="26" height="26" rx="4" stroke="{C}" stroke-width="2"/><path d="M9 18h26M18 18v17" stroke="{C}" stroke-width="2"/><rect x="22" y="22" width="9" height="9" rx="2" fill="{C}"><animate attributeName="opacity" values="1;.3;1" dur="2s" repeatCount="indefinite"/></rect>',
-    'shield': f'<path d="M22 7l13 5v9c0 8-6 13-13 16-7-3-13-8-13-16v-9z" stroke="{V}" stroke-width="2" stroke-linejoin="round"/><rect x="17" y="20" width="10" height="8" rx="2" fill="{V}"/><path d="M19 20v-3a3 3 0 0 1 6 0v3" stroke="{V}" stroke-width="2"/>',
-    'bolt': f'<path d="M24 6L12 25h9l-2 13 13-20h-9z" stroke="{M}" stroke-width="2" stroke-linejoin="round"><animate attributeName="fill" values="{M};none;none" dur="1.8s" repeatCount="indefinite"/></path>',
-    'target': f'<circle cx="22" cy="22" r="12" stroke="{G}" stroke-width="2"/><circle cx="22" cy="22" r="5" stroke="{G}" stroke-width="2"/><path d="M22 5v8M22 31v8M5 22h8M31 22h8" stroke="{G}" stroke-width="2"/><circle cx="22" cy="22" r="1.8" fill="{G}" class="pulse"/>',
-}
+def headline(x, y, a, b, size, anchor='start', maxw=None, col_b=LAV):
+    """Bricolage statement + Instrument Serif italic tail — the website's type pairing."""
+    ls = -size * .03
+    wa = measure(a, 'd8', size, ls)
+    wb = measure(b, 'i4', size * 1.12)
+    if maxw and wa + wb > maxw + .5:
+        print(f'  ! overflow in headline: "{a}{b}" {wa + wb:.0f}px > {maxw}px')
+    sx = x - (wa + wb) / 2 if anchor == 'middle' else x
+    return (f'<text x="{sx:.1f}" y="{y}" class="d" font-size="{size}" font-weight="800" letter-spacing="{ls:.1f}" fill="{WHITE}">{esc(a)}'
+            f'<tspan class="i" font-size="{size * 1.12:.1f}" font-weight="400" letter-spacing="0" fill="{col_b}">{esc(b)}</tspan></text>')
 
 
-def icon_tile(x, y, icon, col):
-    return (f'<g transform="translate({x} {y})"><rect width="44" height="44" rx="12" fill="{col}" fill-opacity=".1" '
-            f'stroke="{col}" stroke-opacity=".4"/>{ICONS[icon]}</g>')
+GLYPHS = 'ABCDEFGHJKLNOPRSTUVXYZ0123456789'
+
+
+def roll_text(text, k, size, ls, x0, baseline, name, cycle=8.0, stagger=.07, n_rand=6, start=0.0, col=WHITE, roll_col=LAV,
+              seq=None):
+    """Slot-machine type: every `cycle` seconds each glyph spins through a column and lands on itself.
+
+    The resting frame is the real text, so static renderers and the first frame always read correctly.
+    `seq(ch)` can supply the column (used for the odometer); default is random glyphs.
+    """
+    glyphs, _ = shape(text, k, size, ls)
+    capH = cap_height(k, size)
+    LH = size * 1.12
+    defs, body, css = '', '', ''
+    cols = [c for c in glyphs if c[0].strip()]
+    n_steps = None
+    for i, (ch, gx, adv) in enumerate(glyphs):
+        if not ch.strip():
+            continue
+        cx = x0 + gx + adv / 2
+        if seq and not ch.isdigit():
+            body += f'<text x="{cx:.1f}" y="{baseline:.1f}" text-anchor="middle" class="{k[0]}" font-size="{size:.1f}" font-weight="800" fill="{col}">{esc(ch)}</text>'
+            continue
+        column = seq(ch) if seq else [ch] + random.sample(GLYPHS, n_rand) + [ch]
+        n_steps = len(column) - 1
+        cid = f'{name}c{i}'
+        px, py = size * .02, size * .05
+        defs += f'<clipPath id="{cid}"><rect x="{x0 + gx - px:.1f}" y="{baseline - capH - py:.1f}" width="{adv + 2 * px:.1f}" height="{capH + 2 * py:.1f}"/></clipPath>'
+        texts = ''
+        for j, c in enumerate(column):
+            rest = j in (0, len(column) - 1)
+            squeeze = ''
+            if not rest and measure(c, k, size) > adv * .96:  # keep wide glyphs inside their slot
+                squeeze = f' textLength="{adv * .92:.1f}" lengthAdjust="spacingAndGlyphs"'
+            texts += (f'<text x="{cx:.1f}" y="{baseline + j * LH:.1f}" text-anchor="middle" class="{k[0]}" font-size="{size:.1f}" font-weight="800"{squeeze} '
+                      f'fill="{col if rest else roll_col}">{esc(c)}</text>')
+        delay = start + stagger * len([c for c in cols if c[1] < gx])
+        body += f'<g clip-path="url(#{cid})"><g class="{name}" style="animation-delay:{delay:.2f}s">{texts}</g></g>'
+    if n_steps:
+        css = (f'.{name}{{animation:{name} {cycle}s infinite}}'
+               f'@keyframes {name}{{0%,70%{{transform:translateY(0);animation-timing-function:cubic-bezier(.7,0,.2,1)}}'
+               f'90%,100%{{transform:translateY({-n_steps * LH:.1f}px)}}}}')
+    return defs, body, css
+
+
+def pills(labels, cx, y, size, maxw, name, h, pad, gap=14, step=2.4, cols=None):
+    """Centred pills; a purple highlight crossfades from one to the next."""
+    ws = [measure(l, 's6', size) + 2 * pad for l in labels]
+    rows = []
+    if cols:
+        cw = (maxw - gap * (cols - 1)) / cols
+        rows = [[(l, cw) for l in labels[i:i + cols]] for i in range(0, len(labels), cols)]
+    else:
+        cur, used = [], 0.0
+        for l, w in zip(labels, ws):
+            if cur and used + gap + w > maxw:
+                rows.append(cur)
+                cur, used = [], 0.0
+            used += (gap if cur else 0) + w
+            cur.append((l, w))
+        rows.append(cur)
+    n = len(labels)
+    T = n * step
+    p = 100 / n
+    css = (f'@keyframes {name}{{0%{{opacity:0}}{p * .12:.2f}%,{p * .88:.2f}%{{opacity:1}}{p:.2f}%,100%{{opacity:0}}}}'
+           f'.{name}{{opacity:0;animation:{name} {T:.1f}s infinite}}')
+    out, k = '', 0
+    for r, row in enumerate(rows):
+        tw = sum(w for _, w in row) + gap * (len(row) - 1)
+        x = cx - tw / 2
+        yy = y + r * (h + gap)
+        for l, w in row:
+            out += (f'<rect x="{x:.1f}" y="{yy}" width="{w:.1f}" height="{h}" rx="{h / 2}" fill="#fff" fill-opacity=".05" stroke="#fff" stroke-opacity=".14" stroke-width="1.5"/>'
+                    f'<rect class="{name}" style="animation-delay:{k * step:.1f}s" x="{x:.1f}" y="{yy}" width="{w:.1f}" height="{h}" rx="{h / 2}" fill="url(#hiP)" filter="url(#glow)"/>'
+                    f'<text x="{x + w / 2:.1f}" y="{yy + h / 2 + cap_height("s6", size) / 2:.1f}" text-anchor="middle" class="s" font-size="{size}" font-weight="600" fill="{WHITE}">{esc(l)}</text>')
+            x += w + gap
+            k += 1
+    return out, css, len(rows) * (h + gap) - gap
+
+
+def logo(x, y, size):
+    return (f'<text x="{x}" y="{y}" class="d" font-size="{size}" font-weight="800" letter-spacing="{-size * .02:.1f}">'
+            f'<tspan fill="{PUR}">&lt;/&gt;</tspan><tspan fill="{WHITE}">TechZeen</tspan></text>')
+
+
+def status(x, y, size, label='AVAILABLE FOR COLLABORATIONS', anchor='end'):
+    tw = measure(label, 'm7', size, size * .16)
+    w = tw + size * 3.2
+    h = size * 2.4
+    sx = x - w if anchor == 'end' else (x - w / 2 if anchor == 'middle' else x)
+    return (f'<rect x="{sx:.1f}" y="{y - h / 2:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{h / 2:.1f}" fill="#fff" fill-opacity=".06" stroke="#fff" stroke-opacity=".14"/>'
+            f'<circle cx="{sx + size * 1.25:.1f}" cy="{y}" r="{size * .3:.1f}" fill="{MINT}" class="pulse"/>'
+            f'<text x="{sx + size * 2.1:.1f}" y="{y + cap_height("m7", size) / 2:.1f}" class="m" font-size="{size}" font-weight="700" letter-spacing="{size * .16:.1f}" fill="{WHITE}">{esc(label)}</text>')
 
 
 # ── 1. HERO ───────────────────────────────────────────────────────────────────
-def hero():
-    W, H, HZ = 1200, 600, 420
+ROLES = ['Solutions Architect', 'DevSecOps & Cloud', 'AI Automation', 'Tech Educator']
+
+
+def hero(mob):
     random.seed(7)
-    roles = ['Solutions Architect', 'DevSecOps Engineer', 'AI Automation Engineer',
-             'Offensive Security Specialist', 'Cloud Architect · AWS · Azure · GCP',
-             f'Tech Educator · {STREAK} Days Live']
-    LH, TY = 46, 360
-    n = len(roles)
-    seg = 100 / n
-    kf = []
-    for i in range(n):
-        kf.append(f'{i * seg:.3f}%{{transform:translateY({-i * LH}px)}}')
-        kf.append(f'{(i + .8) * seg:.3f}%{{transform:translateY({-i * LH}px)}}')
-    kf.append(f'100%{{transform:translateY({-n * LH}px)}}')
-    for r in roles:
-        fit(r, 's4', 27, 1, 560, 'hero ticker')
+    W = 640 if mob else 1200
+    X = 40 if mob else 56
+    css, defs, inner = '', '', ''
 
-    name, NLS = 'FARZEEN ALI', 4
-    NS = min(96.0, 1010 / (measure(name, 'd8', 1) + NLS * len(name) / 96))
-    NB = 290
-    ch = cap_height('d8', NS)
-    name_attrs = f'x="600" y="{NB}" text-anchor="middle" font-size="{NS:.1f}" font-weight="800" letter-spacing="{NLS}"'
+    if mob:
+        H = 1040
+        NS = fit_size('FARZEEN', 'd8', W - 2 * X, 168, -.04)
+        ls = -NS * .04
+        lines = [('FARZEEN', 372), ('ALI', 372 + NS * .98)]
+        name_bottom = lines[-1][1]
+        inner += logo(X, 82, 34) + status(W - X, 70, 13, 'AVAILABLE')
+        inner += f'<text x="{W / 2}" y="190" text-anchor="middle" class="m" font-size="19" font-weight="700" letter-spacing="4" fill="{LAV}">FOUNDER &amp; CEO · THE TECHZEEN</text>'
+    else:
+        H = 760
+        NS = fit_size('FARZEEN ALI', 'd8', 1060, 190, -.04)
+        ls = -NS * .04
+        lines = [('FARZEEN ALI', 418)]
+        name_bottom = 418
+        inner += logo(X, 90, 34) + status(W - X, 78, 15)
+        inner += f'<text x="{W / 2}" y="232" text-anchor="middle" class="m" font-size="20" font-weight="700" letter-spacing="6" fill="{LAV}">FOUNDER &amp; CEO · THE TECHZEEN</text>'
 
-    css = (
-        '.tw{animation:tw 4s ease-in-out infinite}@keyframes tw{0%,100%{opacity:.1}50%{opacity:.9}}'
-        '.fl{animation:fl 4s cubic-bezier(.55,0,1,.45) infinite}'
-        f'@keyframes fl{{0%{{transform:translateY(0);opacity:0}}20%{{opacity:1}}100%{{transform:translateY({H - HZ}px);opacity:1}}}}'
-        '.a1{animation:d1 14s ease-in-out infinite alternate}@keyframes d1{to{transform:translate(160px,50px)}}'
-        '.a2{animation:d2 17s ease-in-out infinite alternate}@keyframes d2{to{transform:translate(-180px,30px)}}'
-        '.a3{animation:d3 11s ease-in-out infinite alternate}@keyframes d3{to{transform:translate(60px,60px)}}'
-        '.g1{animation:g1 6s steps(1) infinite}.g2{animation:g2 6s steps(1) infinite}'
-        '@keyframes g1{0%,88%{transform:translate(0);opacity:0}89%{transform:translate(-8px,2px);opacity:.9}'
-        '91%{transform:translate(7px,-1px);opacity:.9}93%{transform:translate(-3px,0);opacity:.9}95%,100%{transform:translate(0);opacity:0}}'
-        '@keyframes g2{0%,88%{transform:translate(0);opacity:0}89%{transform:translate(8px,-2px);opacity:.9}'
-        '91%{transform:translate(-6px,2px);opacity:.9}93%{transform:translate(4px,0);opacity:.9}95%,100%{transform:translate(0);opacity:0}}'
-        '.tick{animation:tick 18s infinite}@keyframes tick{' + ''.join(kf) + '}'
-        '.scan{animation:scan 7s linear infinite}@keyframes scan{from{transform:translateY(-20px)}to{transform:translateY(620px)}}'
-        '.bob{animation:bob 4s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-6px)}}'
-        '.halo{animation:halo 4s ease-in-out infinite}@keyframes halo{50%{opacity:.35}}'
-        '.e1,.e2,.e3{animation:ec 5s ease-in-out infinite}.e2{animation-delay:-.4s}.e3{animation-delay:-.8s}'
-        '@keyframes ec{50%{transform:translateY(-7px)}}'
-    )
-    defs = f'''<clipPath id="frame"><rect width="{W}" height="{H}" rx="28"/></clipPath>
-<radialGradient id="au1"><stop offset="0" stop-color="{V}" stop-opacity=".55"/><stop offset="1" stop-color="{V}" stop-opacity="0"/></radialGradient>
-<radialGradient id="au2"><stop offset="0" stop-color="{M}" stop-opacity=".38"/><stop offset="1" stop-color="{M}" stop-opacity="0"/></radialGradient>
-<radialGradient id="au3"><stop offset="0" stop-color="{C}" stop-opacity=".28"/><stop offset="1" stop-color="{C}" stop-opacity="0"/></radialGradient>
-<radialGradient id="hz"><stop offset="0" stop-color="{M}" stop-opacity=".8"/><stop offset=".4" stop-color="{V}" stop-opacity=".35"/><stop offset="1" stop-color="{V}" stop-opacity="0"/></radialGradient>
-<linearGradient id="floorFade" x1="0" y1="{HZ}" x2="0" y2="{H}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000"/><stop offset=".35" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff"/></linearGradient>
-<mask id="floorMask"><rect y="{HZ}" width="{W}" height="{H - HZ}" fill="url(#floorFade)"/></mask>
-<linearGradient id="shine" x1="0" y1="0" x2="700" y2="0" gradientUnits="userSpaceOnUse" spreadMethod="repeat">
-<stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#e4d1ff"/><stop offset=".5" stop-color="#ff9cf6"/><stop offset=".7" stop-color="#e4d1ff"/><stop offset="1" stop-color="#ffffff"/>
-<animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="700 0" dur="5s" repeatCount="indefinite"/></linearGradient>
-<linearGradient id="beam" x1="0" x2="1"><stop offset="0" stop-color="{C}" stop-opacity="0"/><stop offset=".5" stop-color="{C}"/><stop offset="1" stop-color="{M}" stop-opacity="0"/></linearGradient>
-<linearGradient id="scanG" x1="0" x2="1"><stop offset="0" stop-color="{V}" stop-opacity="0"/><stop offset=".5" stop-color="#d9c2ff" stop-opacity=".55"/><stop offset="1" stop-color="{V}" stop-opacity="0"/></linearGradient>
-<filter id="soft" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="22"/></filter>
-<clipPath id="tickClip"><rect x="0" y="{TY - 32}" width="{W}" height="44"/></clipPath>
-<clipPath id="sliceA"><rect y="{NB - ch - 4:.0f}" width="{W}" height="{ch / 2 + 4:.0f}"/></clipPath>
-<clipPath id="sliceB"><rect y="{NB - ch / 2 + 6:.0f}" width="{W}" height="{ch / 2:.0f}"/></clipPath>'''
+    for li, (txt, base) in enumerate(lines):
+        w = measure(txt, 'd8', NS, ls)
+        d, b, c = roll_text(txt, 'd8', NS, ls, W / 2 - w / 2, base, f'rn{li}', start=li * .35)
+        defs += d
+        inner += b
+        css += c
 
-    stars = ''.join(
-        f'<circle cx="{random.uniform(20, 1180):.0f}" cy="{random.uniform(20, HZ - 20):.0f}" r="{random.choice([.7, 1, 1.2, 1.6])}" '
-        f'fill="#fff" class="tw" style="animation-delay:-{random.uniform(0, 5):.1f}s;animation-duration:{random.uniform(2.5, 6):.1f}s"/>'
-        for _ in range(80))
-    radial = ''.join(f'<line x1="600" y1="{HZ}" x2="{x}" y2="{H}"/>' for x in range(-3000, 4201, 200))
-    horiz = ''.join(f'<line x1="0" y1="{HZ}" x2="{W}" y2="{HZ}" class="fl" style="animation-delay:-{i * .5}s"/>' for i in range(8))
-    rings = ''.join(
-        f'<circle cx="600" cy="245" r="{r}" stroke="{col}" stroke-width="1" stroke-dasharray="{da}" opacity=".22">'
-        f'<animateTransform attributeName="transform" type="rotate" from="0 600 245" to="{sgn * 360} 600 245" dur="{d}s" repeatCount="indefinite"/></circle>'
-        for r, col, da, sgn, d in [(185, V, '2 10', 1, 40), (225, C, '60 18 4 18', -1, 60), (265, M, '1 6', 1, 90)])
-    echoes = ''.join(
-        f'<text {name_attrs} transform="translate(0 {-k * 13})" class="d" stroke="{col}" stroke-width="1.2" opacity="{op}"><tspan class="e{k}">{name}</tspan></text>'
-        for k, col, op in [(3, M, .18), (2, V, .32), (1, C, .5)])
-    ticker = ''.join(
-        f'<text x="600" y="{TY + k * LH}" text-anchor="middle" class="s" font-size="27" letter-spacing="1" fill="{TXT}">{esc(t)}</text>'
-        for k, t in enumerate(roles + roles[:1]))
+    MS = 64 if mob else 76
+    MY = name_bottom + (96 if mob else 100)
+    mw = measure('Mr. Consistent', 'i4', MS)
+    g = 30 if mob else 40
+    inner += (f'<path d="M{W / 2 - mw / 2 - g - (60 if mob else 120):.0f} {MY - MS * .28:.0f}h{60 if mob else 120}'
+              f'M{W / 2 + mw / 2 + g:.0f} {MY - MS * .28:.0f}h{60 if mob else 120}" stroke="{LAV}" stroke-opacity=".45" stroke-width="1.5"/>'
+              f'<text x="{W / 2}" y="{MY}" text-anchor="middle" class="i" font-size="{MS}" fill="{PALE}">Mr. Consistent</text>')
 
-    chips_src = [('AGENTIC AI', M), ('AI ENGINEERING', C), ('DEVSECOPS', V), ('DEVOPS', C), ('CLOUD', V), ('FULL-STACK', G), ('OFFSEC', A)]
-    cw = [measure(t, 'm7', 12, 2) + 50 for t, _ in chips_src]
-    gap = 12
-    if sum(cw) + gap * (len(cw) - 1) > 1120:
-        print('  ! overflow in hero chips')
-    x = 600 - (sum(cw) + gap * (len(cw) - 1)) / 2
-    chips = ''
-    for i, ((t, col), w) in enumerate(zip(chips_src, cw)):
-        chips += (f'<g class="bob" style="animation-delay:-{i * .6:.1f}s"><rect x="{x:.1f}" y="478" width="{w:.1f}" height="36" rx="18" fill="#0c0618" fill-opacity=".85" stroke="{col}" stroke-opacity=".45"/>'
-                  f'<circle cx="{x + 21:.1f}" cy="496" r="4" fill="{col}" class="pulse" style="animation-delay:-{i * .3:.1f}s"/>'
-                  f'<text x="{x + 34:.1f}" y="500.5" class="m" font-size="12" font-weight="700" letter-spacing="2" fill="{TXT}">{t}</text></g>')
-        x += w + gap
+    if mob:
+        p, pcss, ph = pills(ROLES, W / 2, MY + 52, 23, W - 2 * X, 'rp', 64, 20, cols=2)
+        SY = MY + 52 + ph + 70
+    else:
+        p, pcss, ph = pills(ROLES, W / 2, MY + 50, 22, 1080, 'rp', 60, 30)
+        SY = None
+    inner += p
+    css += pcss
 
-    corners = ''.join(f'<path d="{d}" stroke="{C}" stroke-width="1.5" opacity=".6"/>' for d in
-                      ['M24 60V24H60', f'M{W - 60} 24H{W - 24}V60', f'M24 {H - 60}V{H - 24}H60', f'M{W - 60} {H - 24}H{W - 24}V{H - 60}'])
-    pill = 'FOUNDER &amp; CEO · THE TECHZEEN'
-    pw = measure('FOUNDER & CEO · THE TECHZEEN', 'm7', 12.5, 4) + 52
-    live = f'{STREAK} DAYS LIVE'
-    lw = measure(live, 'm4', 12, 3)
-
-    body = f'''<g clip-path="url(#frame)">
-<rect width="{W}" height="{H}" fill="#06020d"/>
-<ellipse class="a1" cx="260" cy="120" rx="420" ry="230" fill="url(#au1)"/>
-<ellipse class="a2" cx="980" cy="150" rx="420" ry="220" fill="url(#au2)"/>
-<ellipse class="a3" cx="620" cy="30" rx="320" ry="140" fill="url(#au3)"/>
-{stars}
-{rings}
-<ellipse cx="600" cy="{HZ}" rx="620" ry="70" fill="url(#hz)" class="halo"/>
-<g mask="url(#floorMask)" stroke="{V}" stroke-width="1.2" opacity=".75">{radial}{horiz}</g>
-<rect x="0" y="{HZ - 1}" width="{W}" height="2" fill="url(#beam)" opacity=".9"/>
-<rect class="scan" x="0" y="0" width="{W}" height="2" fill="url(#scanG)"/>
-{corners}
-<g transform="translate(72 60)">{hexmark(0, 0, 16)}</g>
-<text x="108" y="66" class="d" font-size="14" font-weight="500" letter-spacing="3" fill="{TXT}">THE TECHZEEN</text>
-<circle cx="{W - 48 - lw - 16:.1f}" cy="60" r="4.5" fill="{G}" class="pulse"/>
-<text x="{W - 48}" y="64.5" text-anchor="end" class="m" font-size="12" letter-spacing="3" fill="{MUT}">{live}</text>
-<rect x="{600 - pw / 2:.1f}" y="134" width="{pw:.1f}" height="36" rx="18" fill="{V}" fill-opacity=".12" stroke="url(#brand)"/>
-<circle cx="{600 - pw / 2 + 22:.1f}" cy="152" r="3.5" fill="{M}" class="pulse"/>
-<text x="{600 + 8}" y="156.5" text-anchor="middle" class="m" font-size="12.5" font-weight="700" letter-spacing="4" fill="#e4d1ff">{pill}</text>
-<text {name_attrs} fill="{V}" filter="url(#soft)" opacity=".9" class="d halo">{name}</text>
-{echoes}
-<g clip-path="url(#sliceA)"><text {name_attrs} fill="{C}" class="d g1">{name}</text></g>
-<g clip-path="url(#sliceB)"><text {name_attrs} fill="{M}" class="d g2">{name}</text></g>
-<text {name_attrs} fill="url(#shine)" class="d">{name}</text>
-<rect x="360" y="{NB + 24}" width="480" height="2" fill="url(#beam)"/>
-<circle r="3.5" fill="#fff" filter="url(#glow)"><animateMotion path="M360 {NB + 25}H840" dur="3s" repeatCount="indefinite"/></circle>
-<path d="M230 {TY - 10}H320M880 {TY - 10}H970" stroke="url(#beam)" stroke-width="1.5"/>
-<g clip-path="url(#tickClip)"><g class="tick">{ticker}</g></g>
-{chips}
-<text x="40" y="{H - 36}" class="m" font-size="11" letter-spacing="3" fill="{MUT}">// BUILD · SECURE · AUTOMATE · TEACH</text>
-<text x="{W - 40}" y="{H - 36}" text-anchor="end" class="m" font-size="11" letter-spacing="3" fill="{MUT}">{STREAK} DAYS · 0 SKIPS</text>
-<rect width="{W}" height="{H}" filter="url(#grain)"/>
-</g>
-<rect x=".75" y=".75" width="{W - 1.5}" height="{H - 1.5}" rx="28" stroke="{LINE}" stroke-width="1.5"/>
-<rect x=".75" y=".75" width="{W - 1.5}" height="{H - 1.5}" rx="28" pathLength="1000" stroke="url(#brand)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="120 880" style="animation:run 9s linear infinite"/>'''
-    return doc(W, H, body, css, defs)
+    if mob:
+        stats = [(STREAK, 'DAYS NON-STOP'), ('20+', 'COURSES LIVE'), ('#1', 'TECH CHANNEL PK')]
+        cw = (W - 2 * X) / 3
+        inner += f'<line x1="{X}" y1="{SY - 46}" x2="{W - X}" y2="{SY - 46}" stroke="#fff" stroke-opacity=".12"/>'
+        for i, (n, l) in enumerate(stats):
+            cx = X + cw * i + cw / 2
+            if i:
+                inner += f'<line x1="{X + cw * i:.1f}" y1="{SY - 20}" x2="{X + cw * i:.1f}" y2="{SY + 44}" stroke="#fff" stroke-opacity=".12"/>'
+            fit(l, 'm7', 13, 1.5, cw - 12, 'hero mobile stat label')
+            inner += (f'<text x="{cx:.1f}" y="{SY + 14}" text-anchor="middle" class="d" font-size="44" font-weight="800" letter-spacing="-1.5" fill="{WHITE}">{esc(n)}</text>'
+                      f'<text x="{cx:.1f}" y="{SY + 46}" text-anchor="middle" class="m" font-size="13" font-weight="700" letter-spacing="1.5" fill="{MUTED}">{l}</text>')
+        blobs = [(W / 2, 430, 420, 330, 'gP', .75, -30, 40, 16), (60, 120, 330, 260, 'gI', .55, 60, 40, 19),
+                 (W - 40, 760, 320, 260, 'gO', .35, -50, -30, 22)]
+    else:
+        inner += (f'<line x1="{X}" y1="{H - 74}" x2="{W - X}" y2="{H - 74}" stroke="#fff" stroke-opacity=".1"/>'
+                  f'<text x="{X}" y="{H - 36}" class="m" font-size="15" font-weight="700" letter-spacing="3" fill="{MUTED}">BUILD · SECURE · AUTOMATE · TEACH</text>'
+                  f'<text x="{W - X}" y="{H - 36}" text-anchor="end" class="m" font-size="15" font-weight="700" letter-spacing="3" fill="{MUTED}">{STREAK} DAYS NON-STOP · EST. PAKISTAN</text>')
+        blobs = [(600, 400, 560, 270, 'gP', .78, -60, 30, 16), (150, 90, 420, 260, 'gI', .55, 90, 50, 19),
+                 (1080, 620, 380, 240, 'gO', .4, -70, -40, 22), (600, 330, 260, 90, 'gL', .10, 40, 0, 11)]
+    pdefs, body, bcss = panel(W, H, inner, blobs, grid_center=(W / 2, H * .45))
+    return doc(W, H, body, css + bcss, pdefs + defs)
 
 
-# ── 2. SECTION HEADERS ────────────────────────────────────────────────────────
-SECTIONS = [
-    ('01', 'IDENTITY', "// who's behind the terminal"),
-    ('02', 'BY THE NUMBERS', '// consistency, quantified'),
-    ('03', 'ARSENAL', '// five domains · one engineer'),
-    ('04', 'TECH STACK', '// the tools of the trade'),
-    ('05', 'LIVE GRID', '// every commit, devoured'),
-    ('06', "LET'S BUILD", '// your roadmap, deployed'),
-]
-
-
-def header(num, title, sub, idx):
-    W, H = 1200, 110
-    tw = fit(title, 'd8', 28, 3, 560, 'header')
-    bx = max(720, round(176 + tw + 60))
-    css = (f'.sw{{animation:sw 3.2s cubic-bezier(.6,0,.4,1) infinite}}@keyframes sw{{from{{transform:translateX(0)}}to{{transform:translateX({1130 - bx + 100}px)}}}}')
-    defs = (f'<linearGradient id="hb" x1="0" x2="1"><stop offset="0" stop-color="{V}" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="{M}" stop-opacity="0"/></linearGradient>'
-            f'<pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="{V}" opacity=".18"/></pattern>'
-            f'<clipPath id="bc"><rect x="{bx}" y="40" width="{1130 - bx}" height="30"/></clipPath>')
-    body = f'''{card(0, 0, W, H, 20, idx * 1.3, 10)}
-<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="20" fill="url(#dots)"/>
-<text x="36" y="76" class="d" font-size="50" font-weight="800" fill="none" stroke="url(#brand)" stroke-width="1.3">{num}</text>
-<rect x="148" y="28" width="2" height="54" fill="url(#brand)"/>
-<text x="176" y="63" class="d" font-size="28" font-weight="800" letter-spacing="3" fill="url(#ink)">{esc(title)}</text>
-<text x="177" y="88" class="m" font-size="13" letter-spacing="1" fill="{MUT}">{esc(sub)}</text>
-<rect x="{bx}" y="54.5" width="{1130 - bx}" height="1" fill="{LINE}"/>
-<g clip-path="url(#bc)"><rect class="sw" x="{bx - 100}" y="54" width="100" height="2" fill="url(#hb)" style="animation-delay:-{idx * .5}s"/></g>
-<circle cx="{bx}" cy="55" r="3" fill="{V}"/>
-<g transform="translate(1152 55)"><polygon points="0,-12 10.4,-6 10.4,6 0,12 -10.4,6 -10.4,-6" stroke="url(#brand)" stroke-width="1.5" fill="#0f0820">
-<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="8s" repeatCount="indefinite"/></polygon>
-<circle r="3" fill="{M}" class="pulse"/></g>'''
-    return doc(W, H, body, css, defs)
-
-
-# ── 3. IDENTITY (bento) ───────────────────────────────────────────────────────
-ROLES = [
-    ('crown', G, 'Founder & CEO', "THE TECHZEEN · PK'S #1 TECH CHANNEL"),
-    ('cap', V, 'Program Manager & Faculty', 'DENNING · UOL & GREENWICH CURRICULA'),
-    ('play', C, '20+ Production Courses', 'TAUGHT LIVE · ZERO → PRODUCTION'),
-    ('flame', A, f'{STREAK} Day Streak', 'DAILY CONTENT · ZERO SKIPS'),
-]
-
-
-def identity():
-    W, H = 1200, 440
-    css = ('.ul{animation:ul 3.5s cubic-bezier(.7,0,.3,1) infinite}@keyframes ul{0%{transform:scaleX(0)}45%,80%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}'
-           '.eq{animation:eq 1.1s ease-in-out infinite alternate;transform-origin:bottom;transform-box:fill-box}@keyframes eq{from{transform:scaleY(.25)}to{transform:scaleY(1)}}')
-    body = card(0, 0, 740, H, 26, 0, 11)
-    body += f'<text x="690" y="200" text-anchor="end" class="d" font-size="230" font-weight="800" fill="{V}" opacity=".08">“</text>'
-    body += f'<text x="44" y="62" class="m" font-size="11.5" font-weight="700" letter-spacing="3.5" fill="{C}">◆ MANIFESTO</text>'
-    q = [('Most startups hire', 'url(#ink)'), ('4–5 specialists', 'url(#hot)'), ('for what I do in one.', 'url(#ink)')]
-    for k, (ln, fill) in enumerate(q):
-        fit(ln, 'd8', 38, 0, 650, 'identity quote')
-        body += f'<text x="44" y="{128 + k * 54}" class="d" font-size="38" font-weight="800" fill="{fill}">{esc(ln)}</text>'
-    uw = measure(q[1][0], 'd8', 38)
-    body += f'<rect class="ul" x="44" y="{128 + 54 + 14}" width="{uw:.0f}" height="4" rx="2" fill="url(#hot)" style="transform-origin:44px 0"/>'
-    bio = ['Solutions Architect, DevSecOps Engineer & Tech Educator —',
-           'building elite, security-first infrastructure, from a single',
-           'HTML tag to distributed cloud systems.']
-    for k, ln in enumerate(bio):
-        fit(ln, 's4', 17, 0, 650, 'identity bio')
-        body += f'<text x="44" y="{276 + k * 27}" class="s" font-size="17" fill="{MUT}">{esc(ln)}</text>'
-    body += f'<text x="44" y="{H - 40}" class="m" font-size="11.5" letter-spacing="3" fill="{MUT}">— FARZEEN ALI · MR. CONSISTENT</text>'
-    for k in range(7):
-        body += f'<rect class="eq" x="{640 + k * 9}" y="{H - 62}" width="5" height="26" rx="2" fill="url(#brand)" style="animation-delay:-{k * .23:.2f}s"/>'
-
-    rh, gap = (H - 3 * 16) / 4, 16
-    for k, (icon, col, title, sub) in enumerate(ROLES):
-        y = k * (rh + gap)
-        body += card(760, y, 440, rh, 20, 2 + k * 1.6, 9)
-        body += icon_tile(784, y + rh / 2 - 22, icon, col)
-        fit(title, 's6', 19, 0, 330, 'identity role')
-        fit(sub, 'm4', 10.5, 1.6, 330, 'identity role sub')
-        body += (f'<text x="846" y="{y + rh / 2 - 2:.1f}" class="s" font-size="19" font-weight="600" fill="{TXT}">{esc(title)}</text>'
-                 f'<text x="846" y="{y + rh / 2 + 20:.1f}" class="m" font-size="10.5" letter-spacing="1.6" fill="{tc(col)}">{esc(sub)}</text>'
-                 f'<text x="1176" y="{y + 28:.1f}" text-anchor="end" class="m" font-size="10" fill="{DIM}">0{k + 1}</text>')
-    return doc(W, H, body, css)
-
-
-# ── 4. STATS ──────────────────────────────────────────────────────────────────
-STATS = [
-    ('flame', STREAK, 'Days Streak', 'ZERO SKIPS · DAILY CONTENT', A),
-    ('play', '20+', 'Production Courses', 'TAUGHT LIVE · START → SHIP', C),
-    ('layers', '4–5', 'Specialists in One', 'STACK · SECURITY · CLOUD · AI', V),
-    ('crown', '#1', 'Tech Channel in PK', 'THE TECHZEEN · YOUTUBE', G),
-]
-
-
-def stats():
-    W, H = 1200, 280
-    css = '.sp{animation:sp 4s ease-in-out infinite}@keyframes sp{0%{stroke-dashoffset:100;opacity:1}55%{stroke-dashoffset:0;opacity:1}85%{opacity:1}100%{stroke-dashoffset:0;opacity:0}}'
-    random.seed(3)
-    body = ''
-    for i, (icon, num, label, sub, col) in enumerate(STATS):
-        x, y, w, h = i * 306, 10, 282, 260
-        fit(num, 'd8', 50, 0, w - 48, 'stats number')
-        pts = ' '.join(f'{x + 24 + k * (w - 48) / 23:.1f},{y + 236 - random.uniform(0, 1) ** 1.6 * 18 - k * .6:.1f}' for k in range(24))
-        body += f'''{card(x, y, w, h, 22, i * 1.7, 9)}
-{icon_tile(x + 22, y + 22, icon, col)}
-<circle cx="{x + w - 70}" cy="{y + 44}" r="3.5" fill="{col}" class="pulse"/>
-<text x="{x + w - 60}" y="{y + 48}" class="m" font-size="10.5" letter-spacing="2.5" fill="{MUT}">LIVE</text>
-<text x="{x + 24}" y="{y + 144}" class="d" font-size="50" font-weight="800" fill="url(#ink)">{esc(num)}</text>
-<text x="{x + 24}" y="{y + 178}" class="s" font-size="18" font-weight="600" fill="{TXT}">{esc(label)}</text>
-<text x="{x + 24}" y="{y + 202}" class="m" font-size="10" letter-spacing="1.5" fill="{tc(col)}">{esc(sub)}</text>
-<polyline points="{pts}" stroke="{col}" stroke-width="1.8" stroke-linejoin="round" pathLength="100" stroke-dasharray="100" class="sp" style="animation-delay:-{i * .7:.1f}s" opacity=".9"/>'''
-    return doc(W, H, body, css)
-
-
-# ── 5. ARSENAL (bento) ────────────────────────────────────────────────────────
-def lemniscate(cx, cy, a, ys):
-    pts = []
-    for k in range(121):
-        t = 2 * math.pi * k / 120
-        d = 1 + math.sin(t) ** 2
-        pts.append(f'{cx + a * math.cos(t) / d:.1f},{cy + ys * a * math.sin(t) * math.cos(t) / d:.1f}')
-    return 'M' + ' L'.join(pts) + 'Z'
-
-
-def text_block(x, y, tag, title, lines, col, maxw, size=26):
-    fit(title, 's6', size, 0, maxw, 'arsenal title')
-    out = (f'<text x="{x}" y="{y}" class="m" font-size="11" font-weight="700" letter-spacing="3" fill="{tc(col)}">{esc(tag)}</text>'
-           f'<text x="{x}" y="{y + 38}" class="s" font-size="{size}" font-weight="600" fill="url(#ink)">{esc(title)}</text>')
-    for k, ln in enumerate(lines):
-        fit(ln, 's4', 15.5, 0, maxw, 'arsenal desc')
-        out += f'<text x="{x}" y="{y + 70 + k * 23}" class="s" font-size="15.5" fill="{MUT}">{esc(ln)}</text>'
-    return out
-
-
-def tags_line(x, y, text):
-    return f'<text x="{x}" y="{y}" class="m" font-size="10.5" letter-spacing="2" fill="{C}">{esc(text)}</text>'
-
-
-def arsenal():
-    W, H = 1200, 620
-    random.seed(11)
-    body = ''
-
-    # A — AI agents: neural net with signal pulses
-    body += card(0, 0, 590, 300, 24, 0, 10)
-    body += text_block(34, 52, '01 · AI', 'AI Agentic Automation',
-                       ['Agentic AI with LangChain &', 'LangGraph, RAG, FastAPI & n8n —', 'AI engineering & automation.'], M, 300)
-    body += tags_line(34, 262, 'LANGCHAIN · LANGGRAPH · FASTAPI · RAG')
-    layers = [[(370, 95), (370, 150), (370, 205)], [(440, 70), (440, 123), (440, 177), (440, 230)], [(505, 105), (505, 195)], [(552, 150)]]
-    for la, lb in zip(layers, layers[1:]):
-        for p in la:
-            for q in lb:
-                body += f'<line x1="{p[0]}" y1="{p[1]}" x2="{q[0]}" y2="{q[1]}" stroke="{LINE}" stroke-width="1.2"/>'
-    for k in range(7):
-        path = 'M' + ' L'.join(f'{p[0]},{p[1]}' for p in [random.choice(l) for l in layers])
-        col = [M, C, V][k % 3]
-        body += (f'<circle r="3.2" fill="{col}" filter="url(#glow)" opacity="0"><animateMotion path="{path}" dur="2.4s" begin="-{k * .34:.2f}s" repeatCount="indefinite"/>'
-                 f'<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="-{k * .34:.2f}s" repeatCount="indefinite"/></circle>')
-    for l in layers:
-        for (px, py) in l:
-            body += (f'<circle cx="{px}" cy="{py}" r="8" fill="#0f0820" stroke="{V}" stroke-width="1.5"/>'
-                     f'<circle cx="{px}" cy="{py}" r="3" fill="{M}"><animate attributeName="r" values="2;4.2;2" dur="{random.uniform(1.4, 2.6):.1f}s" repeatCount="indefinite"/></circle>')
-
-    # B — DevSecOps: infinity CI/CD loop
-    body += card(610, 0, 590, 300, 24, 3, 10)
-    body += text_block(644, 52, '02 · DEVSECOPS', 'DevSecOps & Cloud',
-                       ['Zero-Trust cloud on AWS, Azure', '& GCP — declarative IaC with', 'security baked into every CI/CD.'], C, 290)
-    body += tags_line(644, 262, 'DEVOPS · K8S · TERRAFORM · VAULT')
-    inf = lemniscate(1066, 150, 96, 1.6)
-    body += (f'<path d="{inf}" stroke="{LINE}" stroke-width="14" stroke-linejoin="round"/>'
-             f'<path d="{inf}" stroke="url(#brand)" stroke-width="2.5" opacity=".85"/>'
-             f'<path d="{inf}" pathLength="1000" stroke="{M}" stroke-width="5" stroke-linecap="round" stroke-dasharray="110 890" filter="url(#glow)" style="animation:run 3.4s linear infinite"/>'
-             f'<circle r="5" fill="#fff" filter="url(#glow)"><animateMotion path="{inf}" dur="3.4s" repeatCount="indefinite"/></circle>')
-    for lx, ly, lab in [(1004, 88, 'CODE'), (1004, 222, 'BUILD'), (1128, 88, 'DEPLOY'), (1128, 222, 'MONITOR'), (1066, 108, 'SCAN')]:
-        body += f'<text x="{lx}" y="{ly}" text-anchor="middle" class="m" font-size="10" font-weight="700" letter-spacing="2" fill="{MUT}">{lab}</text>'
-
-    sw, gy = 386, 320
-    xs = [0, 407, 814]
-
-    # C — Offensive security: radar
-    body += card(xs[0], gy, sw, 300, 24, 5, 10)
-    cx, cy = xs[0] + sw / 2, gy + 78
-    body += ''.join(f'<circle cx="{cx}" cy="{cy}" r="{r}" stroke="{LINE}" stroke-width="1.2"/>' for r in (20, 40, 58))
-    body += f'<path d="M{cx - 64} {cy}H{cx + 64}M{cx} {cy - 64}V{cy + 64}" stroke="{LINE}"/>'
-    a0 = math.radians(-50)
-    body += (f'<g><path d="M{cx} {cy}L{cx + 58 * math.cos(a0):.1f} {cy + 58 * math.sin(a0):.1f}A58 58 0 0 1 {cx + 58} {cy}Z" fill="{G}" opacity=".22"/>'
-             f'<path d="M{cx} {cy}H{cx + 58}" stroke="{G}" stroke-width="2" filter="url(#glow)"/>'
-             f'<animateTransform attributeName="transform" type="rotate" from="0 {cx} {cy}" to="360 {cx} {cy}" dur="4s" repeatCount="indefinite"/></g>')
-    for ang, rr in [(35, 36), (150, 48), (255, 28), (310, 50)]:
-        bx, by = cx + rr * math.cos(math.radians(ang)), cy + rr * math.sin(math.radians(ang))
-        body += (f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="4" fill="{M}" filter="url(#glow)" opacity="0">'
-                 f'<animate attributeName="opacity" values="1;0" dur="4s" begin="{ang / 90:.2f}s" repeatCount="indefinite"/></circle>')
-    body += f'<path d="M{cx} {cy - 10}l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10v-6z" fill="#0f0820" stroke="{G}" stroke-width="1.6"/>'
-    body += text_block(xs[0] + 30, gy + 166, '03 · OFFSEC', 'Offensive Security',
-                       ['Pentesting, vuln management,', 'SIEM/SOC ops & hardening.'], G, 326, 23)
-    body += tags_line(xs[0] + 30, gy + 280, 'NMAP · BURP · METASPLOIT · WAZUH')
-
-    # D — Full-stack & mobile: browser + phone with live code
-    body += card(xs[1], gy, sw, 300, 24, 6.5, 10)
-    bx0, by0 = xs[1] + 92, gy + 28
-    body += (f'<rect x="{bx0}" y="{by0}" width="140" height="100" rx="9" fill="#0f0820" stroke="{LINE}" stroke-width="1.5"/>'
-             f'<path d="M{bx0} {by0 + 18}h140" stroke="{LINE}"/>'
-             + ''.join(f'<circle cx="{bx0 + 11 + k * 9}" cy="{by0 + 9}" r="2.6" fill="{c}"/>' for k, c in enumerate([M, A, G])))
-    for k, (wd, c) in enumerate(zip([72, 104, 56, 88, 44], [V, C, M, V, G])):
-        ind = 12 if k in (1, 2, 3) else 0
-        body += (f'<rect x="{bx0 + 12 + ind}" y="{by0 + 28 + k * 13}" width="{wd - ind}" height="6" rx="3" fill="{c}" opacity=".85">'
-                 f'<animate attributeName="width" values="{wd - ind};0;{wd - ind};{wd - ind}" keyTimes="0;.15;.45;1" dur="4s" begin="{k * .3:.1f}s" repeatCount="indefinite"/></rect>')
-    px0 = bx0 + 156
-    body += (f'<rect x="{px0}" y="{by0 - 2}" width="50" height="104" rx="11" fill="#0f0820" stroke="{V}" stroke-width="1.5"/>'
-             f'<rect x="{px0 + 18}" y="{by0 + 4}" width="14" height="4" rx="2" fill="{LINE}"/>')
-    for k in range(3):
-        body += (f'<rect x="{px0 + 8}" y="{by0 + 16 + k * 26}" width="34" height="20" rx="5" fill="{[C, M, V][k]}" opacity=".25">'
-                 f'<animate attributeName="opacity" values=".15;.7;.15" dur="2.4s" begin="{k * .8:.1f}s" repeatCount="indefinite"/></rect>')
-    body += text_block(xs[1] + 30, gy + 166, '04 · FULL-STACK', 'Full-Stack & Mobile',
-                       ['High-throughput web & native', 'apps — Next.js, NestJS, RN.'], V, 326, 23)
-    body += tags_line(xs[1] + 30, gy + 280, 'NEXT.JS · NESTJS · REACT NATIVE')
-
-    # E — Blockchain: chain of isometric blocks
-    body += card(xs[2], gy, sw, 300, 24, 8, 10)
-    s, cyb = 20, gy + 80
-    centers = [xs[2] + sw / 2 + (k - 1.5) * 70 for k in range(4)]
-    for k, x in enumerate(centers[:-1]):
-        body += (f'<line x1="{x + s * .87 + 6:.1f}" y1="{cyb}" x2="{centers[k + 1] - s * .87 - 6:.1f}" y2="{cyb}" stroke="{V}" stroke-width="2" stroke-dasharray="4 4">'
-                 f'<animate attributeName="stroke-dashoffset" values="16;0" dur=".8s" repeatCount="indefinite"/></line>')
-    for k, x in enumerate(centers):
-        top = f'{x},{cyb - s} {x + s * .87:.1f},{cyb - s / 2} {x},{cyb} {x - s * .87:.1f},{cyb - s / 2}'
-        left = f'{x - s * .87:.1f},{cyb - s / 2} {x},{cyb} {x},{cyb + s} {x - s * .87:.1f},{cyb + s / 2}'
-        right = f'{x},{cyb} {x + s * .87:.1f},{cyb - s / 2} {x + s * .87:.1f},{cyb + s / 2} {x},{cyb + s}'
-        body += (f'<polygon points="{left}" fill="#1c0e38" stroke="{V}" stroke-width="1"/>'
-                 f'<polygon points="{right}" fill="#2a1550" stroke="{V}" stroke-width="1"/>'
-                 f'<polygon points="{top}" fill="#3b1d70" stroke="{V}" stroke-width="1">'
-                 f'<animate attributeName="fill" values="#3b1d70;{M};#3b1d70;#3b1d70" keyTimes="0;.1;.3;1" dur="3.2s" begin="{k * .8:.1f}s" repeatCount="indefinite"/></polygon>'
-                 f'<text x="{x}" y="{cyb + 44}" text-anchor="middle" class="m" font-size="9" fill="{DIM}">#{k:02d}·0x{random.randrange(16 ** 3):03x}</text>')
-    body += text_block(xs[2] + 30, gy + 166, '05 · WEB3', 'Blockchain Engineering',
-                       ['Solidity smart contracts &', 'decentralized systems.'], A, 326, 23)
-    body += tags_line(xs[2] + 30, gy + 280, 'SOLIDITY · WEB3 · EVM')
-    return doc(W, H, body)
-
-
-# ── 6. TERMINAL ───────────────────────────────────────────────────────────────
-def terminal():
-    W, H = 1200, 500
-    X0, Y0, LH = 40, 98, 34
-    CW = measure('0', 'm4', 16)
-    prompt = [('farzeen', M, 700), ('@', MUT, 400), ('techzeen', C, 700), (':', MUT, 400), ('~', V, 700), ('$ ', TXT, 400)]
-    plen = sum(len(t) for t, _, _ in prompt)
-    ok = [('■ ', G, 700)]
-    lines = [
-        ('cmd', 'whoami'),
-        ('out', [('Farzeen Ali', TXT, 700), (' — Founder & CEO @ ', MUT, 400), ('The Techzeen', M, 700)]),
-        ('cmd', 'cat ./mission.txt'),
-        ('out', [('Build. Secure. Automate. Teach. — every single day.', TXT, 400)]),
-        ('cmd', 'techzeen --stats'),
-        ('out', [('streak ', MUT, 400), (f'{STREAK} days', A, 700), ('  ·  skips ', MUT, 400), ('0', G, 700),
-                 ('  ·  courses ', MUT, 400), ('20+', C, 700), ('  ·  rank ', MUT, 400), ('#1 PK', M, 700)]),
-        ('cmd', 'sudo deploy --mode=god'),
-        ('bar', [('deploying ', MUT, 400), ('[' + '█' * 32 + ']', V, 400), (' 100%', G, 700)]),
-        ('out', ok + [('full-stack   ', TXT, 400)] + ok + [('devsecops   ', TXT, 400)] + ok + [('cloud   ', TXT, 400)]
-         + ok + [('agentic-ai   ', TXT, 400)] + ok + [('devops   ', TXT, 400)] + ok + [('offsec   ', TXT, 400)] + ok + [('web3', TXT, 400)]),
-        ('out', [('▲ all systems online — shipping to production', C, 700)]),
-        ('idle', ''),
-    ]
-
-    t, ev = .8, []
-    for kind, content in lines:
-        if kind == 'cmd':
-            s, e = t + .45, t + .45 + len(content) * .075
-            ev.append((t, s, e))
-            t = e + .55
-        elif kind in ('out', 'bar'):
-            dur = 1.8 if kind == 'bar' else .3
-            ev.append((t, t, t + dur))
-            t += dur + (.25 if kind == 'bar' else .5)
-        else:
-            ev.append((t, t, t))
-    T = t + 5
-    D = t + 1.5  # start offset: first frame shows the finished session
-    pct = lambda s: f'{s / T * 100:.3f}%'
-
-    css = (f'.all{{animation:all {T:.2f}s linear infinite}}'
-           f'@keyframes all{{0%,{pct(T - 1.3)}{{opacity:1}}{pct(T - .5)},100%{{opacity:0}}}}'
-           '.blk{animation:blink 1s infinite}')
-    body_lines, covers = '', ''
-    for i, ((kind, content), (p, s, e)) in enumerate(zip(lines, ev)):
-        y = Y0 + i * LH
-        segs = prompt + ([(content, TXT, 400)] if kind == 'cmd' else []) if kind in ('cmd', 'idle') else content
-        body_lines += f'<text x="{X0}" y="{y}" class="m" font-size="16" xml:space="preserve">' + ''.join(
-            f'<tspan fill="{c}" font-weight="{w}">{esc(tx)}</tspan>' for tx, c, w in segs) + '</text>'
-        cx = X0 + plen * CW
-        if kind in ('cmd', 'idle'):
-            css += f'.p{i}{{animation:p{i} {T:.2f}s linear infinite}}@keyframes p{i}{{0%,{pct(p - .001)}{{opacity:1}}{pct(p)},100%{{opacity:0}}}}'
-            covers += f'<rect class="p{i}" x="{X0 - 4}" y="{y - 23}" width="{plen * CW + 4:.1f}" height="32" fill="{BODY}"/>'
-        if kind == 'cmd':
-            n = len(content)
-            css += (f'.c{i}{{animation:c{i} {T:.2f}s infinite}}@keyframes c{i}{{0%{{transform:translateX(0)}}'
-                    f'{pct(s)}{{transform:translateX(0);animation-timing-function:steps({n},end)}}'
-                    f'{pct(e)}{{transform:translateX({n * CW:.1f}px);animation-timing-function:steps(1,end)}}'
-                    f'{pct(e + .01)},100%{{transform:translateX(1200px)}}}}'
-                    f'.k{i}{{animation:k{i} {T:.2f}s infinite}}@keyframes k{i}{{0%,{pct(p - .001)}{{opacity:0}}{pct(p)},{pct(e)}{{opacity:1}}{pct(e + .01)},100%{{opacity:0}}}}')
-            covers += (f'<g class="c{i}"><rect x="{cx:.1f}" y="{y - 23}" width="{W}" height="32" fill="{BODY}"/>'
-                       f'<rect class="k{i}" x="{cx + 1:.1f}" y="{y - 17}" width="{CW:.1f}" height="21" fill="{V}"/></g>')
-        elif kind in ('out', 'bar'):
-            steps = 34 if kind == 'bar' else 6
-            css += (f'.c{i}{{animation:c{i} {T:.2f}s infinite}}@keyframes c{i}{{0%{{transform:translateX(0)}}'
-                    f'{pct(s)}{{transform:translateX(0);animation-timing-function:steps({steps},end)}}'
-                    f'{pct(e)},100%{{transform:translateX({W - X0 + 8}px)}}}}')
-            covers += f'<rect class="c{i}" x="{X0 - 4}" y="{y - 23}" width="{W}" height="32" fill="{BODY}"/>'
-        else:
-            css += f'.k{i}{{animation:k{i} {T:.2f}s infinite}}@keyframes k{i}{{0%,{pct(p - .001)}{{opacity:0}}{pct(p)},100%{{opacity:1}}}}'
-            covers += f'<g class="k{i}"><rect class="blk" x="{cx + 1:.1f}" y="{y - 17}" width="{CW:.1f}" height="21" fill="{V}"/></g>'
-
-    css = css.replace(f'{T:.2f}s infinite}}', f'{T:.2f}s -{D:.2f}s infinite}}').replace(f'{T:.2f}s linear infinite}}', f'{T:.2f}s linear -{D:.2f}s infinite}}')
-    defs = f'<clipPath id="win"><rect width="{W}" height="{H}" rx="18"/></clipPath>'
-    body = f'''<g clip-path="url(#win)">
-<rect width="{W}" height="{H}" fill="{BODY}"/>
-<rect width="{W}" height="48" fill="#120a22"/><path d="M0 48.5H{W}" stroke="{LINE}"/>
-<circle cx="28" cy="24" r="6.5" fill="#ff5f57"/><circle cx="50" cy="24" r="6.5" fill="#febc2e"/><circle cx="72" cy="24" r="6.5" fill="#28c840"/>
-<text x="600" y="29" text-anchor="middle" class="m" font-size="13" fill="{MUT}">farzeen@techzeen: ~ — zsh — 120×32</text>
-<circle cx="1110" cy="24" r="4" fill="{M}" class="pulse"/><text x="1122" y="28.5" class="m" font-size="11" letter-spacing="2" fill="{MUT}">LIVE</text>
-<g class="all">{body_lines}{covers}</g>
-</g>
-{card(0, 0, W, H, 18, 0, 12, fill='none')}'''
-    return doc(W, H, body, css, defs)
-
-
-# ── 7. TECH STACK MARQUEE ─────────────────────────────────────────────────────
-STACK = [
-    ('FRONTEND', C, ['HTML', 'CSS', 'JavaScript', 'TypeScript', 'React', 'Next.js', 'Nuxt.js', 'Vue', 'Angular', 'Tailwind CSS', 'React Native', 'Expo']),
-    ('BACKEND · DATA', V, ['Node.js', 'Express', 'NestJS', 'FastAPI', 'Microservices', 'GraphQL', 'REST', 'Prisma', 'Java', 'C++', 'PostgreSQL', 'MongoDB', 'MySQL', 'Redis', 'Supabase', 'Appwrite', 'Firebase']),
-    ('DEVSECOPS · CLOUD', M, ['DevSecOps', 'DevOps', 'Cloud', 'AWS', 'Azure', 'GCP', 'Docker', 'Kubernetes', 'Terraform', 'Ansible', 'Jenkins', 'GitHub Actions', 'GitLab CI/CD', 'SonarQube', 'Vault', 'GitLeaks', 'Kyverno', 'DefectDojo', 'Syft', 'Grype', 'Trivy']),
-    ('OFFENSIVE SEC', G, ['Kali Linux', 'Parrot OS', 'Wireshark', 'Nmap', 'Metasploit', 'Burp Suite', 'Nessus', 'Nikto', 'Hydra', 'Hashcat', 'Ghidra', 'Autopsy', 'Splunk', 'Wazuh', 'QRadar', 'Zero Trust']),
-    ('AI · WEB3', A, ['Agentic AI', 'AI Engineering', 'AI Automation', 'LangChain', 'LangGraph', 'LLMs', 'AI Agents', 'n8n', 'RAG', 'AI Data Eng', 'ELK Stack', 'Grafana', 'Prometheus', 'Solidity', 'Smart Contracts', 'Web3', 'DSA', 'OOP']),
-]
-
-
-def marquee():
-    W, RH, TOP = 1200, 54, 26
-    H = TOP + RH * len(STACK) + 18
-    css, rows = '', ''
-    for i, (label, col, items) in enumerate(STACK):
-        y = TOP + i * RH
-        pills, x, reps = '', 0.0, []
-        while x < W + 200:
-            for it in items:
-                w = measure(it, 'm4', 13) + 44
-                reps.append((x, it, w))
-                x += w + 12
-        copy_w = x
-        for off in (0, copy_w):
-            for px, it, w in reps:
-                pills += (f'<rect x="{px + off:.1f}" y="{y}" width="{w:.1f}" height="36" rx="18" fill="#120a24" stroke="{col}" stroke-opacity=".28"/>'
-                          f'<circle cx="{px + off + 18:.1f}" cy="{y + 18}" r="3.5" fill="{col}"/>'
-                          f'<text x="{px + off + 30:.1f}" y="{y + 22.5}" class="m" font-size="13" fill="{TXT}">{esc(it)}</text>')
-        dur = copy_w / 38
-        frm, to = (0, -copy_w) if i % 2 == 0 else (-copy_w, 0)
-        css += f'.row{i}{{animation:row{i} {dur:.1f}s linear infinite}}@keyframes row{i}{{from{{transform:translateX({frm:.1f}px)}}to{{transform:translateX({to:.1f}px)}}}}'
-        rows += f'<g class="row{i}">{pills}</g>'
-    labels = ''.join(
-        f'<circle cx="34" cy="{TOP + i * RH + 18}" r="4" fill="{col}" class="pulse" style="animation-delay:-{i * .3:.1f}s"/>'
-        f'<text x="48" y="{TOP + i * RH + 22}" class="m" font-size="11" font-weight="700" letter-spacing="2.5" fill="{tc(col)}">{esc(label)}</text>'
-        for i, (label, col, _) in enumerate(STACK))
-    defs = (f'<clipPath id="mq"><rect width="{W}" height="{H}" rx="22"/></clipPath>'
-            '<linearGradient id="fadeL" x1="0" x2="1"><stop offset=".7" stop-color="#0c0619"/><stop offset="1" stop-color="#0c0619" stop-opacity="0"/></linearGradient>'
-            '<linearGradient id="fadeR" x1="0" x2="1"><stop offset="0" stop-color="#0c0619" stop-opacity="0"/><stop offset="1" stop-color="#0c0619"/></linearGradient>')
-    body = f'''<g clip-path="url(#mq)"><rect width="{W}" height="{H}" fill="#0c0619"/>
-{rows}
-<rect width="340" height="{H}" fill="url(#fadeL)"/><rect x="{W - 160}" width="160" height="{H}" fill="url(#fadeR)"/>
-{labels}</g>
-{card(0, 0, W, H, 22, 2, 11, fill='none')}'''
-    return doc(W, H, body, css, defs)
-
-
-# ── 8. SERVICES ───────────────────────────────────────────────────────────────
-SERVICES = [
-    ('blueprint', C, 'ARCHITECT', ['Production web', 'architectures & native', 'cross-platform apps.']),
-    ('shield', V, 'HARDEN', ['DevSecOps pipelines,', 'automated compliance', '& cloud hardening.']),
-    ('bolt', M, 'AUTOMATE', ['Self-correcting AI', 'workflows, multi-agent', 'systems & RAG.']),
-    ('target', G, 'AUDIT', ['Offensive pentesting,', 'vuln assessments &', 'red-team simulations.']),
-    ('cap', A, 'TRAIN', ['Team upskilling across', 'full-stack, DevSecOps', '& AI engineering.']),
-]
-
-
-def services():
-    W, H = 1200, 290
-    w, gap = 228, 15
-    body = ''
-    for i, (icon, col, title, lines) in enumerate(SERVICES):
-        x = i * (w + gap)
-        body += card(x, 0, w, H, 22, i * 1.4, 9)
-        body += icon_tile(x + 24, 30, icon, col)
-        body += f'<text x="{x + w - 24}" y="56" text-anchor="end" class="m" font-size="11" fill="{DIM}">0{i + 1}</text>'
-        fit(title, 'd8', 19, 2, w - 48, 'services title')
-        body += f'<text x="{x + 24}" y="126" class="d" font-size="19" font-weight="800" letter-spacing="2" fill="url(#ink)">{title}</text>'
-        body += f'<rect x="{x + 24}" y="142" width="28" height="3" rx="1.5" fill="{col}"/>'
-        for k, ln in enumerate(lines):
-            fit(ln, 's4', 15, 0, w - 44, 'services desc')
-            body += f'<text x="{x + 24}" y="{180 + k * 23}" class="s" font-size="15" fill="{MUT}">{esc(ln)}</text>'
-        body += f'<text x="{x + 24}" y="{H - 24}" class="m" font-size="10.5" font-weight="700" letter-spacing="2" fill="{tc(col)}">DEPLOY →</text>'
-    return doc(W, H, body)
-
-
-# ── 9. CONNECT BUTTONS ────────────────────────────────────────────────────────
+# ── 2. CONNECT BUTTONS (2×2 grid on every screen) ─────────────────────────────
 BUTTONS = [
-    ('youtube', 'YOUTUBE', '@TheTechzeen', '#ff2d55',
-     '<rect x="9" y="13" width="26" height="18" rx="6" fill="#ff2d55"/><path d="M19.5 17.5v9l7.5-4.5z" fill="#fff"/>'),
-    ('website', 'WEBSITE', 'thetechzeen.com', V,
-     f'<circle cx="22" cy="22" r="11" stroke="{V}" stroke-width="2"/><ellipse cx="22" cy="22" rx="5" ry="11" stroke="{V}" stroke-width="2"/><path d="M11 22h22" stroke="{V}" stroke-width="2"/>'),
-    ('linkedin', 'LINKEDIN', 'Farzeen Ali', '#2f8fff',
-     '<rect x="10" y="10" width="24" height="24" rx="6" fill="#2f8fff"/><path d="M16 20v8M16 16.2v.1M20.5 28v-8M20.5 23.5c0-2 1.5-3.5 3.5-3.5s3 1.4 3 3.5V28" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>'),
-    ('email', 'EMAIL', 'info@thetechzeen.com', M,
-     f'<rect x="9" y="13" width="26" height="18" rx="4" stroke="{M}" stroke-width="2"/><path d="M10 15l12 9 12-9" stroke="{M}" stroke-width="2" stroke-linejoin="round"/>'),
+    ('youtube', 'YouTube', '@TheTechzeen', '#ff3355',
+     '<rect x="9" y="13" width="26" height="18" rx="6" fill="#ff3355"/><path d="M19.5 17.5v9l7.5-4.5z" fill="#fff"/>'),
+    ('website', 'Website', 'thetechzeen.com', LAV,
+     f'<circle cx="22" cy="22" r="11" stroke="{LAV}" stroke-width="2"/><ellipse cx="22" cy="22" rx="5" ry="11" stroke="{LAV}" stroke-width="2"/><path d="M11 22h22" stroke="{LAV}" stroke-width="2"/>'),
+    ('linkedin', 'LinkedIn', 'Farzeen Ali', '#4a9dff',
+     '<rect x="10" y="10" width="24" height="24" rx="6" fill="#4a9dff"/><path d="M16 20v8M16 16.2v.1M20.5 28v-8M20.5 23.5c0-2 1.5-3.5 3.5-3.5s3 1.4 3 3.5V28" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>'),
+    ('email', 'Email', EMAIL, PUR,
+     f'<rect x="9" y="13" width="26" height="18" rx="4" stroke="{PUR}" stroke-width="2"/><path d="M10 15l12 9 12-9" stroke="{PUR}" stroke-width="2" stroke-linejoin="round"/>'),
 ]
 
 
 def button(i, key, title, sub, col, icon):
-    W, H = 290, 76
-    fit(sub, 'm4', 11.5, 0, 175, 'button sub')
-    css = '.sh{animation:sh 4.5s ease-in-out infinite}@keyframes sh{0%,55%{transform:translateX(-120px) skewX(-20deg)}100%{transform:translateX(420px) skewX(-20deg)}}'
-    defs = (f'<clipPath id="b"><rect width="{W}" height="{H}" rx="20"/></clipPath>'
-            '<linearGradient id="sg" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>')
-    body = f'''<g clip-path="url(#b)">{card(0, 0, W, H, 20, i * 2, 7)}
-<g transform="translate(16 16)"><rect width="44" height="44" rx="12" fill="{col}" fill-opacity=".12" stroke="{col}" stroke-opacity=".45"/>{icon}</g>
-<text x="76" y="37" class="d" font-size="14" font-weight="500" letter-spacing="2" fill="{TXT}">{title}</text>
-<text x="76" y="56" class="m" font-size="11.5" fill="{MUT}">{esc(sub)}</text>
-<path d="M258 30l10 8-10 8" stroke="{col}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><animateTransform attributeName="transform" type="translate" values="0 0;4 0;0 0" dur="1.6s" repeatCount="indefinite"/></path>
-<rect class="sh" x="0" y="-20" width="70" height="120" fill="url(#sg)" style="animation-delay:{i * .4:.1f}s"/></g>'''
-    return doc(W, H, body, css, defs)
+    W, H = 600, 150
+    fit(title, 'd8', 48, -1.4, 330, 'button title')
+    fit(sub, 'm4', 24, 0, 370, 'button sub')
+    css = (f'.sh{{animation:sh 7s ease-in-out {i * .8:.1f}s infinite}}@keyframes sh{{0%{{transform:translateX(0)}}40%,100%{{transform:translateX(1100px)}}}}'
+           '.ar{animation:ar 1.8s ease-in-out infinite}@keyframes ar{50%{transform:translateX(6px)}}')
+    defs = ('<linearGradient id="shG" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>'
+            '<stop offset=".5" stop-color="#fff" stop-opacity=".09"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>')
+    inner = (f'<g transform="rotate(20 300 75)"><rect class="sh" x="-420" y="-200" width="220" height="550" fill="url(#shG)"/></g>'
+             f'<g transform="translate(30 31) scale(2)"><rect width="44" height="44" rx="12" fill="{col}" fill-opacity=".14" stroke="{col}" stroke-opacity=".45"/>{icon}</g>'
+             f'<text x="148" y="76" class="d" font-size="48" font-weight="800" letter-spacing="-1.4" fill="{WHITE}">{title}</text>'
+             f'<text x="150" y="114" class="m" font-size="24" fill="{BODY}">{esc(sub)}</text>'
+             f'<path class="ar" d="M532 57l20 18-20 18" stroke="{col}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>')
+    pdefs, body, pcss = panel(W, H, inner, [(560, 0, 260, 160, 'gP', .45, -40, 20, 14)], rx=28, grid_center=(560, 20))
+    return doc(W, H, body, css + pcss, pdefs + defs)
 
 
-# ── 10. FOOTER ────────────────────────────────────────────────────────────────
-def footer():
-    W, H = 1200, 360
+# ── 3. ABOUT ──────────────────────────────────────────────────────────────────
+def about(mob):
+    W = 640 if mob else 1200
+    X = 40 if mob else 64
+    MW = W - 2 * X
+    QS = 52 if mob else 78
+    ls = -QS * .03
+    y = 92 if mob else 100
+    inner = kicker(X, y, '01', 'ABOUT', 17 if mob else 18)
+    q_lines = (['Most startups', 'hire', '4–5 specialists', 'for what I do'] if mob
+               else ['Most startups hire', '4–5 specialists', 'for what I do'])
+    y += 30
+    for ln in q_lines:
+        y += QS * 1.08
+        if ln == '4–5 specialists':
+            sw = measure(ln, 'd8', QS, ls)
+            inner += f'<rect x="{X - 10}" y="{y - QS * .82:.0f}" width="{sw + 26:.0f}" height="{QS * 1.06:.0f}" rx="{QS * .2:.0f}" fill="url(#hiP)"/>'
+            inner += f'<text x="{X + 3}" y="{y:.0f}" class="d" font-size="{QS}" font-weight="800" letter-spacing="{ls:.1f}" fill="{WHITE}">{esc(ln)}</text>'
+        elif ln == 'for what I do' and not mob:
+            inner += (f'<text x="{X}" y="{y:.0f}" class="d" font-size="{QS}" font-weight="800" letter-spacing="{ls:.1f}" fill="{WHITE}">for what I do '
+                      f'<tspan class="i" font-size="{QS * 1.16:.0f}" font-weight="400" letter-spacing="0" fill="{LAV}">in one.</tspan></text>')
+        else:
+            fit(ln, 'd8', QS, ls, MW, 'about quote')
+            inner += f'<text x="{X}" y="{y:.0f}" class="d" font-size="{QS}" font-weight="800" letter-spacing="{ls:.1f}" fill="{WHITE}">{esc(ln)}</text>'
+    if mob:
+        y += QS * 1.12
+        inner += f'<text x="{X}" y="{y:.0f}" class="i" font-size="{QS * 1.2:.0f}" fill="{LAV}">in one.</text>'
+    if not mob:
+        inner += f'<text x="{W - X + 10}" y="440" text-anchor="end" class="i" font-size="520" fill="{PURPLE}" opacity=".2">“</text>'
 
-    def wave(amp, length, y, ph):
-        d = f'M0 {y}'
-        for x in range(0, 2 * W + 1, 20):
-            d += f' L{x} {y + amp * math.sin(2 * math.pi * x / length + ph):.1f}'
-        return d + f' L{2 * W} {H} L0 {H}Z'
+    BS = 25 if mob else 28
+    bio = ('Solutions Architect, DevSecOps Engineer & Tech Educator — building security-first systems, '
+           'from one HTML tag to the cloud.')
+    y += 34
+    for ln in wrap(bio, 's4', BS, MW):
+        y += BS * 1.5
+        inner += f'<text x="{X}" y="{y:.0f}" class="s" font-size="{BS}" fill="{BODY}">{esc(ln)}</text>'
 
-    line1 = f'{STREAK} days. Zero days off.'
-    s1 = min(44.0, 1000 / measure(line1, 'd8', 1))
-    css = ('.w1{animation:wv 12s linear infinite}.w2{animation:wv 18s linear infinite reverse}.w3{animation:wv 9s linear infinite}'
-           '@keyframes wv{from{transform:translateX(0)}to{transform:translateX(-1200px)}}')
-    defs = (f'<clipPath id="ft"><rect width="{W}" height="{H}" rx="28"/></clipPath>'
-            f'<radialGradient id="fg" cx=".5" cy="1"><stop offset="0" stop-color="{V}" stop-opacity=".45"/><stop offset="1" stop-color="{V}" stop-opacity="0"/></radialGradient>')
-    body = f'''<g clip-path="url(#ft)"><rect width="{W}" height="{H}" fill="#06020d"/>
-<ellipse cx="600" cy="{H}" rx="700" ry="260" fill="url(#fg)"/>
-<path class="w1" d="{wave(14, 600, 290, 0)}" fill="{V}" opacity=".22"/>
-<path class="w2" d="{wave(18, 400, 305, 1)}" fill="{M}" opacity=".14"/>
-<path class="w3" d="{wave(10, 300, 322, 2)}" fill="{C}" opacity=".12"/>
-<g transform="translate(600 62)">{hexmark(0, 0, 22)}</g>
-<text x="600" y="164" text-anchor="middle" class="d" font-size="{s1:.1f}" font-weight="800" fill="url(#ink)">{esc(line1)}</text>
-<text x="600" y="204" text-anchor="middle" class="s" font-size="20" fill="{MUT}">One mission — make complex tech actually build things.</text>
-<text x="600" y="242" text-anchor="middle" class="m" font-size="12" font-weight="700" letter-spacing="3.5" fill="{C}">— FARZEEN ALI · MR. CONSISTENT · FOUNDER &amp; CEO, THE TECHZEEN</text>
-<text x="600" y="{H - 22}" text-anchor="middle" class="m" font-size="10" letter-spacing="3" fill="{MUT}">© THE TECHZEEN — ENGINEERED IN PAKISTAN</text>
-<rect width="{W}" height="{H}" filter="url(#grain)"/></g>
-{card(0, 0, W, H, 28, 1, 12, fill='none')}'''
-    return doc(W, H, body, css, defs)
+    facts = ['Founder & CEO, The Techzeen', 'Faculty @ Denning', '20+ courses taught live']
+    FS, FH = (22, 58) if mob else (22, 56)
+    y += 44
+    fx = X
+    for t in facts:
+        w = measure(t, 's6', FS) + 62
+        if mob or fx + w > W - X:
+            if fx != X:
+                y += FH + 12
+            fx = X
+        inner += (f'<rect x="{fx:.1f}" y="{y:.0f}" width="{w:.1f}" height="{FH}" rx="{FH / 2}" fill="#fff" fill-opacity=".05" stroke="#fff" stroke-opacity=".14" stroke-width="1.5"/>'
+                  f'<circle cx="{fx + 27:.1f}" cy="{y + FH / 2:.0f}" r="5.5" fill="{PUR}"/>'
+                  f'<text x="{fx + 44:.1f}" y="{y + FH / 2 + cap_height("s6", FS) / 2:.1f}" class="s" font-size="{FS}" font-weight="600" fill="{WHITE}">{esc(t)}</text>')
+        fx += w + 12
+    H = int(y + FH + (44 if mob else 56))
+    blobs = ([(W, 0, 360, 300, 'gP', .5, -40, 40, 18), (0, H, 320, 260, 'gI', .35, 40, -30, 21)] if mob
+             else [(1120, 40, 520, 300, 'gP', .5, -60, 40, 18), (80, H, 460, 260, 'gI', .35, 60, -30, 21)])
+    pdefs, body, pcss = panel(W, H, inner, blobs, grid_center=(W * .8, H * .2))
+    return doc(W, H, body, pcss, pdefs)
+
+
+# ── 4. CONSISTENCY (odometer + 1,000 lit squares) ─────────────────────────────
+def odometer_seq(d):
+    d = int(d)
+    return [str((d + j) % 10) for j in range(11)]
+
+
+def consistency(mob):
+    random.seed(21)
+    W = 640 if mob else 1200
+    X = 40 if mob else 64
+    MW = W - 2 * X
+    css, defs = '', ''
+    inner = kicker(X, 92 if mob else 100, '02', 'CONSISTENCY', 17 if mob else 18)
+
+    NS = fit_size(STREAK, 'd8', MW if mob else 640, 230 if mob else 250, -.04)
+    nls = -NS * .04
+    NB = (92 if mob else 100) + 40 + cap_height('d8', NS)
+    d, b, c = roll_text(STREAK, 'd8', NS, nls, X - NS * .03, NB, 'od', cycle=10, stagger=.12, seq=odometer_seq, roll_col=PUR)
+    defs += d
+    inner += b
+    css += c
+
+    if mob:
+        ty = NB + 62
+        inner += f'<text x="{X}" y="{ty:.0f}" class="s" font-size="30" font-weight="600" fill="{WHITE}">days of daily content.</text>'
+        inner += f'<text x="{X}" y="{ty + 50:.0f}" class="i" font-size="44" fill="{LAV}">Zero days off.</text>'
+        GY = ty + 110
+        COLS, ROWS, CELL, GAP = 40, 25, 11, 3
+    else:
+        nw = measure(STREAK, 'd8', NS, nls)
+        tx = X + nw + 44
+        inner += f'<text x="{tx:.0f}" y="{NB - 92:.0f}" class="s" font-size="34" font-weight="600" fill="{WHITE}">days of daily content.</text>'
+        inner += f'<text x="{tx:.0f}" y="{NB - 34:.0f}" class="i" font-size="54" fill="{LAV}">Zero days off.</text>'
+        fit('days of daily content.', 's6', 34, 0, W - X - tx, 'consistency label')
+        GY = NB + 60
+        COLS, ROWS, CELL, GAP = 50, 20, 18.5, 3.5
+    step = CELL + GAP
+    gw, gh = COLS * step - GAP, ROWS * step - GAP
+    GX = (W - gw) / 2
+    shades = ['#2a1263', '#3b168f', '#5517c9', PURPLE, '#a56bff', LAV]
+    css += ('.wv{animation:wv 7s ease-in-out infinite}@keyframes wv{0%,34%,100%{opacity:.55}12%{opacity:1}}'
+            '.ring{animation:ring 1.8s ease-out infinite;transform-box:fill-box;transform-origin:center}'
+            '@keyframes ring{from{transform:scale(1);opacity:.9}to{transform:scale(2.8);opacity:0}}')
+    cells = ''
+    for c_ in range(COLS):
+        col = ''.join(f'<rect x="{GX + c_ * step:.1f}" y="{GY + r * step:.1f}" width="{CELL}" height="{CELL}" rx="4" '
+                      f'fill="{random.choices(shades, weights=[2, 3, 4, 5, 3, 1])[0]}"/>' for r in range(ROWS))
+        cells += f'<g class="wv" style="animation-delay:{c_ * (.08 if mob else .06):.2f}s">{col}</g>'
+    lx, ly = GX + (COLS - 1) * step + CELL / 2, GY + (ROWS - 1) * step + CELL / 2
+    inner += cells
+    inner += (f'<rect x="{lx - CELL / 2:.1f}" y="{ly - CELL / 2:.1f}" width="{CELL}" height="{CELL}" rx="4" fill="#fff"/>'
+              f'<circle class="ring" cx="{lx:.1f}" cy="{ly:.1f}" r="9" stroke="#fff" stroke-width="2.5"/>')
+    LS = 17 if mob else 17
+    ly2 = GY + gh + 42
+    inner += (f'<text x="{GX:.0f}" y="{ly2:.0f}" class="m" font-size="{LS}" font-weight="700" letter-spacing="3" fill="{MUTED}">DAY 001</text>'
+              f'<text x="{GX + gw:.0f}" y="{ly2:.0f}" text-anchor="end" class="m" font-size="{LS}" font-weight="700" letter-spacing="3" fill="{WHITE}">TODAY ▲</text>')
+
+    # three supporting numbers
+    stats = [('20+', 'Production courses', 'taught live'), ('4–5', 'Specialists in one', 'stack · security · cloud · AI'),
+             ('#1', 'Tech channel in PK', 'The Techzeen')]
+    y = ly2 + 40
+    if mob:
+        for n, a, b_ in stats:
+            inner += (f'<line x1="{X}" y1="{y}" x2="{W - X}" y2="{y}" stroke="#fff" stroke-opacity=".12"/>'
+                      f'<text x="{X}" y="{y + 82}" class="d" font-size="64" font-weight="800" letter-spacing="-2" fill="{WHITE}">{esc(n)}</text>'
+                      f'<text x="{X + 190}" y="{y + 52}" class="s" font-size="27" font-weight="600" fill="{WHITE}">{esc(a)}</text>'
+                      f'<text x="{X + 190}" y="{y + 88}" class="s" font-size="22" fill="{MUTED}">{esc(b_)}</text>')
+            fit(a, 's6', 27, 0, MW - 190, 'consistency mobile stat')
+            y += 116
+        H = int(y + 20)
+    else:
+        cw = MW / 3
+        inner += f'<line x1="{X}" y1="{y}" x2="{W - X}" y2="{y}" stroke="#fff" stroke-opacity=".12"/>'
+        for i, (n, a, b_) in enumerate(stats):
+            x = X + cw * i + (0 if i == 0 else 34)
+            if i:
+                inner += f'<line x1="{X + cw * i:.0f}" y1="{y + 28}" x2="{X + cw * i:.0f}" y2="{y + 150}" stroke="#fff" stroke-opacity=".12"/>'
+            fit(a, 's6', 24, 0, cw - 40, 'consistency stat')
+            inner += (f'<text x="{x:.0f}" y="{y + 100}" class="d" font-size="72" font-weight="800" letter-spacing="-2.5" fill="{WHITE}">{esc(n)}</text>'
+                      f'<text x="{x:.0f}" y="{y + 138}" class="s" font-size="24" font-weight="600" fill="{WHITE}">{esc(a)}</text>'
+                      f'<text x="{x:.0f}" y="{y + 168}" class="s" font-size="20" fill="{MUTED}">{esc(b_)}</text>')
+        H = int(y + 210)
+    blobs = ([(W * .3, 250, 380, 260, 'gP', .6, 40, 30, 17), (W, H * .55, 330, 300, 'gI', .4, -40, 40, 21)] if mob
+             else [(360, 210, 520, 230, 'gP', .62, 60, 20, 17), (1150, H * .5, 420, 320, 'gI', .38, -60, 40, 21)])
+    pdefs, body, pcss = panel(W, H, inner, blobs, grid_center=(W * .3, 200))
+    return doc(W, H, body, css + pcss, pdefs + defs)
+
+
+# ── 5. ARSENAL ────────────────────────────────────────────────────────────────
+def lemniscate(cx, cy, a, ys):
+    pts = []
+    for k in range(121):
+        t = 2 * math.pi * k / 120
+        dd = 1 + math.sin(t) ** 2
+        pts.append(f'{cx + a * math.cos(t) / dd:.1f},{cy + ys * a * math.sin(t) * math.cos(t) / dd:.1f}')
+    return 'M' + ' L'.join(pts) + 'Z'
+
+
+def vis_neural(cx, cy):
+    random.seed(11)
+    L = [[(-44, -30), (-44, 0), (-44, 30)], [(-15, -42), (-15, -14), (-15, 14), (-15, 42)], [(15, -22), (15, 22)], [(44, 0)]]
+    L = [[(cx + a, cy + b) for a, b in l] for l in L]
+    out = ''.join(f'<line x1="{p[0]}" y1="{p[1]}" x2="{q[0]}" y2="{q[1]}" stroke="#fff" stroke-opacity=".12" stroke-width="1.5"/>'
+                  for la, lb in zip(L, L[1:]) for p in la for q in lb)
+    for k in range(6):
+        path = 'M' + ' L'.join(f'{p[0]},{p[1]}' for p in [random.choice(l) for l in L])
+        out += (f'<circle r="3.5" fill="{[LAV, WHITE, PUR][k % 3]}" filter="url(#glow)" opacity="0"><animateMotion path="{path}" dur="2.4s" begin="-{k * .4:.1f}s" repeatCount="indefinite"/>'
+                f'<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="-{k * .4:.1f}s" repeatCount="indefinite"/></circle>')
+    out += ''.join(f'<circle cx="{px}" cy="{py}" r="6.5" fill="{TILE}" stroke="{PUR}" stroke-width="2"/>' for l in L for px, py in l)
+    return out
+
+
+def vis_inf(cx, cy):
+    p = lemniscate(cx, cy, 52, 1.55)
+    return (f'<path d="{p}" stroke="#fff" stroke-opacity=".1" stroke-width="12" stroke-linejoin="round"/><path d="{p}" stroke="{PURPLE}" stroke-width="3"/>'
+            f'<path d="{p}" pathLength="1000" stroke="{LAV}" stroke-width="5" stroke-linecap="round" stroke-dasharray="120 880" filter="url(#glow)">'
+            f'<animate attributeName="stroke-dashoffset" values="0;-1000" dur="3.4s" repeatCount="indefinite"/></path>'
+            f'<circle r="5.5" fill="#fff" filter="url(#glow)"><animateMotion path="{p}" dur="3.4s" repeatCount="indefinite"/></circle>')
+
+
+def vis_radar(cx, cy):
+    out = ''.join(f'<circle cx="{cx}" cy="{cy}" r="{r}" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>' for r in (17, 34, 50))
+    out += f'<path d="M{cx - 54} {cy}H{cx + 54}M{cx} {cy - 54}V{cy + 54}" stroke="#fff" stroke-opacity=".1" stroke-width="1.5"/>'
+    a0 = math.radians(-50)
+    out += (f'<g><path d="M{cx} {cy}L{cx + 50 * math.cos(a0):.1f} {cy + 50 * math.sin(a0):.1f}A50 50 0 0 1 {cx + 50} {cy}Z" fill="{PUR}" opacity=".3"/>'
+            f'<path d="M{cx} {cy}H{cx + 50}" stroke="{LAV}" stroke-width="2.5" filter="url(#glow)"/>'
+            f'<animateTransform attributeName="transform" type="rotate" from="0 {cx} {cy}" to="360 {cx} {cy}" dur="4s" repeatCount="indefinite"/></g>')
+    for ang, rr in [(35, 30), (150, 42), (255, 22), (310, 44)]:
+        bx, by = cx + rr * math.cos(math.radians(ang)), cy + rr * math.sin(math.radians(ang))
+        out += (f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="4.5" fill="{WHITE}" filter="url(#glow)" opacity="0">'
+                f'<animate attributeName="opacity" values="1;0" dur="4s" begin="{ang / 90:.2f}s" repeatCount="indefinite"/></circle>')
+    return out
+
+
+def vis_code(cx, cy):
+    x0, y0 = cx - 54, cy - 40
+    out = (f'<rect x="{x0}" y="{y0}" width="108" height="80" rx="10" fill="{TILE}" stroke="#fff" stroke-opacity=".14" stroke-width="2"/>'
+           f'<path d="M{x0} {y0 + 18}h108" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>'
+           + ''.join(f'<circle cx="{x0 + 12 + k * 10}" cy="{y0 + 9}" r="3" fill="{c}"/>' for k, c in enumerate([LAV, PUR, PURPLE])))
+    for k, (wd, c) in enumerate(zip([58, 80, 44, 70], [LAV, PURPLE, WHITE, PUR])):
+        ind = 12 if k in (1, 2) else 0
+        out += (f'<rect x="{x0 + 12 + ind}" y="{y0 + 27 + k * 12}" width="{wd - ind}" height="7" rx="3.5" fill="{c}">'
+                f'<animate attributeName="width" values="{wd - ind};0;{wd - ind};{wd - ind}" keyTimes="0;.15;.45;1" dur="4s" begin="{k * .3:.1f}s" repeatCount="indefinite"/></rect>')
+    return out
+
+
+def vis_chain(cx, cy):
+    s, out = 14, ''
+    xs = [cx - 38, cx, cx + 38]
+    for a, b in zip(xs, xs[1:]):
+        out += (f'<line x1="{a + s * .87 + 3:.1f}" y1="{cy}" x2="{b - s * .87 - 3:.1f}" y2="{cy}" stroke="{PUR}" stroke-width="2.5" stroke-dasharray="4 4">'
+                f'<animate attributeName="stroke-dashoffset" values="16;0" dur=".8s" repeatCount="indefinite"/></line>')
+    for k, x in enumerate(xs):
+        top = f'{x},{cy - s} {x + s * .87:.1f},{cy - s / 2} {x},{cy} {x - s * .87:.1f},{cy - s / 2}'
+        left = f'{x - s * .87:.1f},{cy - s / 2} {x},{cy} {x},{cy + s} {x - s * .87:.1f},{cy + s / 2}'
+        right = f'{x},{cy} {x + s * .87:.1f},{cy - s / 2} {x + s * .87:.1f},{cy + s / 2} {x},{cy + s}'
+        out += (f'<polygon points="{left}" fill="#2a0f63" stroke="{PUR}"/><polygon points="{right}" fill="#4a14b0" stroke="{PUR}"/>'
+                f'<polygon points="{top}" fill="{PURPLE}" stroke="{PUR}"><animate attributeName="fill" values="{PURPLE};#ffffff;{PURPLE};{PURPLE}" '
+                f'keyTimes="0;.1;.3;1" dur="2.4s" begin="{k * .8:.1f}s" repeatCount="indefinite"/></polygon>')
+    return out
+
+
+DOMAINS = [
+    ('AI Agentic Automation', 'LangChain & LangGraph agents, RAG pipelines, FastAPI & n8n workflows.', 'LANGCHAIN · LANGGRAPH · RAG · N8N', vis_neural),
+    ('DevSecOps & Cloud', 'Zero-Trust AWS, Azure & GCP — security built into every pipeline.', 'DEVOPS · K8S · TERRAFORM · VAULT', vis_inf),
+    ('Offensive Security', 'Pentesting, vulnerability management, SIEM/SOC & hardening.', 'NMAP · BURP · METASPLOIT · WAZUH', vis_radar),
+    ('Full-Stack & Mobile', 'High-throughput web & native apps, shipped at production scale.', 'NEXT.JS · NESTJS · REACT NATIVE', vis_code),
+    ('Blockchain Engineering', 'Solidity smart contracts & decentralized systems.', 'SOLIDITY · WEB3 · EVM', vis_chain),
+]
+
+
+def arsenal(mob):
+    W = 640 if mob else 1200
+    X = 40 if mob else 64
+    inner = kicker(X, 92 if mob else 100, '03', 'ARSENAL', 17 if mob else 18)
+    HS = 50 if mob else 66
+    if mob:
+        inner += f'<text x="{X}" y="186" class="d" font-size="{HS}" font-weight="800" letter-spacing="{-HS * .03:.1f}" fill="{WHITE}">Five domains.</text>'
+        inner += f'<text x="{X}" y="246" class="i" font-size="{HS * 1.12:.0f}" fill="{LAV}">One engineer.</text>'
+        y = 290
+    else:
+        inner += headline(X, 186, 'Five domains. ', 'One engineer.', HS, maxw=W - 2 * X)
+        y = 236
+    TS = 34 if mob else 44
+    DS = 22 if mob else 25
+    tile = 112 if mob else 128
+    tx = X + tile + (28 if mob else 40)
+    tw = W - X - tx
+    for i, (title, desc, tags, vis) in enumerate(DOMAINS):
+        d_lines = wrap(desc, 's4', DS, tw)
+        rh = max(tile + 44, 68 + len(d_lines) * DS * 1.42 + 52)
+        fit(title, 'd8', TS, -1, tw - (0 if mob else 60), 'arsenal title')
+        fit(tags, 'm7', 15 if mob else 16, 1.6, tw, 'arsenal tags')
+        inner += (f'<line x1="{X}" y1="{y}" x2="{W - X}" y2="{y}" stroke="#fff" stroke-opacity=".1" stroke-width="1.5"/>'
+                  f'<rect x="{X}" y="{y + 22}" width="{tile}" height="{tile}" rx="24" fill="{TILE}" stroke="#fff" stroke-opacity=".12" stroke-width="1.5"/>'
+                  f'<g transform="translate({X + tile / 2} {y + 22 + tile / 2}) scale({tile / 132:.3f})">{vis(0, 0)}</g>'
+                  f'<text x="{tx}" y="{y + 22 + TS * .95:.0f}" class="d" font-size="{TS}" font-weight="800" letter-spacing="-1" fill="{WHITE}">{esc(title)}</text>')
+        if not mob:
+            inner += f'<text x="{W - X}" y="{y + 56}" text-anchor="end" class="m" font-size="18" font-weight="700" fill="{PUR}">0{i + 1}</text>'
+        dy = y + 22 + TS * .95 + 14
+        for ln in d_lines:
+            dy += DS * 1.42
+            inner += f'<text x="{tx}" y="{dy:.0f}" class="s" font-size="{DS}" fill="{BODY}">{esc(ln)}</text>'
+        inner += f'<text x="{tx}" y="{dy + (34 if mob else 38):.0f}" class="m" font-size="{15 if mob else 16}" font-weight="700" letter-spacing="1.6" fill="{PUR}">{esc(tags)}</text>'
+        y += rh
+    H = int(y + 24)
+    blobs = ([(W, 160, 340, 260, 'gP', .45, -30, 30, 18), (0, H * .7, 300, 360, 'gI', .3, 30, -40, 22)] if mob
+             else [(1120, 120, 480, 260, 'gP', .45, -50, 30, 18), (40, H * .75, 420, 320, 'gI', .3, 50, -40, 22)])
+    pdefs, body, pcss = panel(W, H, inner, blobs, grid_center=(W * .85, 140))
+    return doc(W, H, body, pcss, pdefs)
+
+
+# ── 6. TOOLKIT (marquee) ──────────────────────────────────────────────────────
+STACK = [
+    ('FRONTEND', ['HTML', 'CSS', 'JavaScript', 'TypeScript', 'React', 'Next.js', 'Nuxt.js', 'Vue', 'Angular', 'Tailwind CSS', 'React Native', 'Expo']),
+    ('BACKEND · DATA', ['Node.js', 'Express', 'NestJS', 'FastAPI', 'Microservices', 'GraphQL', 'REST', 'Prisma', 'Java', 'C++', 'PostgreSQL', 'MongoDB', 'MySQL', 'Redis', 'Supabase', 'Appwrite', 'Firebase']),
+    ('DEVSECOPS · CLOUD', ['DevSecOps', 'DevOps', 'AWS', 'Azure', 'GCP', 'Docker', 'Kubernetes', 'Terraform', 'Ansible', 'Jenkins', 'GitHub Actions', 'GitLab CI/CD', 'SonarQube', 'Vault', 'GitLeaks', 'Kyverno', 'DefectDojo', 'Trivy']),
+    ('OFFENSIVE SECURITY', ['Kali Linux', 'Parrot OS', 'Wireshark', 'Nmap', 'Metasploit', 'Burp Suite', 'Nessus', 'Nikto', 'Hydra', 'Hashcat', 'Ghidra', 'Splunk', 'Wazuh', 'QRadar', 'Zero Trust']),
+    ('AI · WEB3', ['Agentic AI', 'AI Engineering', 'AI Automation', 'LangChain', 'LangGraph', 'LLMs', 'RAG', 'n8n', 'ELK Stack', 'Grafana', 'Prometheus', 'Solidity', 'Web3']),
+]
+
+
+def toolkit(mob):
+    W = 640 if mob else 1200
+    X = 40 if mob else 64
+    inner = kicker(X, 92 if mob else 100, '04', 'TOOLKIT', 17 if mob else 18)
+    HS = 50 if mob else 66
+    if mob:
+        inner += f'<text x="{X}" y="186" class="d" font-size="{HS}" font-weight="800" letter-spacing="{-HS * .03:.1f}" fill="{WHITE}">The toolkit</text>'
+        inner += f'<text x="{X}" y="246" class="i" font-size="{HS * 1.12:.0f}" fill="{LAV}">that ships.</text>'
+        Y0 = 300
+    else:
+        inner += headline(X, 186, 'The toolkit ', 'that ships.', HS, maxw=W - 2 * X)
+        Y0 = 238
+    PS, PH, RB = (23, 60, 112) if mob else (22, 58, 108)
+    css = ''
+    for i, (label, items) in enumerate(STACK):
+        y = Y0 + i * RB
+        reps, x = [], 0.0
+        while x < W + 400:
+            for it in items:
+                w = measure(it, 'm4', PS) + 70
+                reps.append((x, it, w))
+                x += w + 12
+        cw = x
+        row = ''
+        for off in (0, cw):
+            for px, it, w in reps:
+                row += (f'<rect x="{px + off:.1f}" y="{y + 24}" width="{w:.1f}" height="{PH}" rx="{PH / 2}" fill="#fff" fill-opacity=".05" stroke="#fff" stroke-opacity=".14" stroke-width="1.5"/>'
+                        f'<circle cx="{px + off + 27:.1f}" cy="{y + 24 + PH / 2}" r="5" fill="{PUR}"/>'
+                        f'<text x="{px + off + 44:.1f}" y="{y + 24 + PH / 2 + cap_height("m4", PS) / 2:.1f}" class="m" font-size="{PS}" fill="{WHITE}">{esc(it)}</text>')
+        frm, to = (0, -cw) if i % 2 == 0 else (-cw, 0)
+        css += f'.r{i}{{animation:r{i} {cw / 40:.1f}s linear infinite}}@keyframes r{i}{{from{{transform:translateX({frm:.1f}px)}}to{{transform:translateX({to:.1f}px)}}}}'
+        inner += (f'<text x="{X}" y="{y + 8}" class="m" font-size="{16 if mob else 16}" font-weight="700" letter-spacing="3.5" fill="{LAV}">{esc(label)}</text>'
+                  f'<g mask="url(#fade)"><g class="r{i}">{row}</g></g>')
+    H = int(Y0 + len(STACK) * RB + 26)
+    defs = ('<linearGradient id="fadeG" x1="0" x2="1"><stop offset="0" stop-color="#000"/><stop offset=".07" stop-color="#fff"/>'
+            '<stop offset=".93" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>'
+            f'<mask id="fade" maskUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}"><rect width="{W}" height="{H}" fill="url(#fadeG)"/></mask>')
+    blobs = ([(W, 140, 340, 240, 'gP', .45, -30, 30, 18), (0, H, 320, 280, 'gI', .3, 30, -30, 22)] if mob
+             else [(1100, 120, 480, 240, 'gP', .45, -50, 30, 18), (100, H, 460, 260, 'gI', .3, 50, -30, 22)])
+    pdefs, body, pcss = panel(W, H, inner, blobs, grid_center=(W * .85, 140))
+    return doc(W, H, body, css + pcss, pdefs + defs)
+
+
+# ── 7. LIVE GRID HEADER (the snake image follows it in the README) ────────────
+def grid_header(mob):
+    W = 640 if mob else 1200
+    X = 40 if mob else 64
+    inner = kicker(X, 92 if mob else 100, '05', 'LIVE GRID', 17 if mob else 18)
+    HS = 50 if mob else 66
+    if mob:
+        inner += f'<text x="{X}" y="186" class="d" font-size="{HS}" font-weight="800" letter-spacing="{-HS * .03:.1f}" fill="{WHITE}">Every commit,</text>'
+        inner += f'<text x="{X}" y="246" class="i" font-size="{HS * 1.12:.0f}" fill="{LAV}">devoured.</text>'
+        H = 292
+    else:
+        inner += headline(X, 186, 'Every commit, ', 'devoured.', HS, maxw=W - 2 * X)
+        H = 238
+    inner += status(W - X, 86 if mob else 92, 13 if mob else 15, 'LIVE')
+    pdefs, body, pcss = panel(W, H, inner, [(W * .85, 0, 420, 220, 'gP', .45, -40, 20, 18)], grid_center=(W * .85, 60))
+    return doc(W, H, body, pcss, pdefs)
+
+
+# ── 8. LET'S BUILD ────────────────────────────────────────────────────────────
+def build(mob):
+    W = 640 if mob else 1200
+    X = 40 if mob else 64
+    css = ''
+    inner = kicker(W / 2, 92 if mob else 100, '06', "LET'S BUILD", 17 if mob else 18, anchor='middle')
+    if mob:
+        L1 = fit_size("Let's build", 'd8', W - 2 * X, 76, -.03)
+        inner += f'<text x="{W / 2}" y="196" text-anchor="middle" class="d" font-size="{L1:.0f}" font-weight="800" letter-spacing="{-L1 * .03:.1f}" fill="{WHITE}">Let\'s build</text>'
+        inner += f'<text x="{W / 2}" y="{196 + L1:.0f}" text-anchor="middle" class="d" font-size="{L1:.0f}" font-weight="800" letter-spacing="{-L1 * .03:.1f}" fill="{WHITE}">something</text>'
+        inner += f'<text x="{W / 2}" y="{196 + L1 * 2 + 4:.0f}" text-anchor="middle" class="i" font-size="{L1 * 1.05:.0f}" fill="{LAV}">that ships.</text>'
+        y = 196 + L1 * 2 + 60
+        sub_lines = wrap('For founders, enterprise leads & fast-moving startups.', 's4', 25, W - 2 * X)
+    else:
+        L1 = fit_size("Let's build something", 'd8', 1000, 92, -.03)
+        inner += f'<text x="{W / 2}" y="214" text-anchor="middle" class="d" font-size="{L1:.0f}" font-weight="800" letter-spacing="{-L1 * .03:.1f}" fill="{WHITE}">Let\'s build something</text>'
+        inner += f'<text x="{W / 2}" y="{214 + L1 * 1.02:.0f}" text-anchor="middle" class="i" font-size="{L1 * 1.08:.0f}" fill="{LAV}">that actually ships.</text>'
+        y = 214 + L1 * 1.02 + 46
+        sub_lines = ['For founders, enterprise leads & fast-moving startups.']
+    SS = 25 if mob else 26
+    for ln in sub_lines:
+        y += SS * 1.45
+        inner += f'<text x="{W / 2}" y="{y:.0f}" text-anchor="middle" class="s" font-size="{SS}" fill="{BODY}">{esc(ln)}</text>'
+    y += 42
+    p, pcss, ph = pills(['Architect', 'Harden', 'Automate', 'Audit', 'Train'], W / 2, y, 23 if mob else 24, W - 2 * X, 'bp',
+                        60 if mob else 60, 26 if mob else 30)
+    inner += p
+    css += pcss
+    y += ph + 44
+    cta = f'→  {EMAIL}'
+    CS = 25 if mob else 28
+    cw = measure(cta, 'm7', CS) + 70
+    inner += (f'<rect x="{W / 2 - cw / 2:.1f}" y="{y:.0f}" width="{cw:.1f}" height="{CS * 2.7:.0f}" rx="{CS * 1.35:.0f}" fill="#fff"/>'
+              f'<text x="{W / 2}" y="{y + CS * 1.35 + cap_height("m7", CS) / 2:.1f}" text-anchor="middle" class="m" font-size="{CS}" font-weight="700" fill="{PURPLE}">{esc(cta)}</text>')
+    y += CS * 2.7 + 52
+    inner += status(W / 2, y, 14 if mob else 15, anchor='middle')
+    y += 56
+    sign = 'FARZEEN ALI — MR. CONSISTENT · © THE TECHZEEN'
+    SG = 14 if mob else 15
+    inner += (f'<line x1="{X}" y1="{y}" x2="{W - X}" y2="{y}" stroke="#fff" stroke-opacity=".1"/>'
+              f'<text x="{W / 2}" y="{y + 44}" text-anchor="middle" class="m" font-size="{SG}" font-weight="700" letter-spacing="{2.4 if mob else 3}" fill="{MUTED}">{esc(sign)}</text>')
+    fit(sign, 'm7', SG, 2.4 if mob else 3, W - 2 * X, 'build sign-off')
+    H = int(y + 76)
+    blobs = ([(W / 2, H * .55, 420, 340, 'gP', .7, -30, -30, 16), (0, 0, 320, 260, 'gI', .45, 40, 30, 20), (W, H, 320, 260, 'gO', .35, -40, -30, 22)]
+             if mob else
+             [(600, H * .55, 600, 300, 'gP', .72, -50, -20, 16), (120, 40, 420, 260, 'gI', .45, 70, 40, 20), (1100, H, 420, 260, 'gO', .35, -60, -30, 22)])
+    pdefs, body, pcss = panel(W, H, inner, blobs, grid_center=(W / 2, H * .45))
+    return doc(W, H, body, css + pcss, pdefs)
 
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     print('Building assets ->', os.path.normpath(OUT))
-    write('hero.svg', hero())
-    for i, (num, title, sub) in enumerate(SECTIONS):
-        write(f'header-{num}.svg', header(num, title, sub, i))
-    write('identity.svg', identity())
-    write('stats.svg', stats())
-    write('arsenal.svg', arsenal())
-    write('terminal.svg', terminal())
-    write('stack.svg', marquee())
-    write('services.svg', services())
+    for name, fn in [('hero', hero), ('about', about), ('consistency', consistency), ('arsenal', arsenal),
+                     ('toolkit', toolkit), ('grid', grid_header), ('build', build)]:
+        write(f'{name}.svg', fn(False))
+        write(f'{name}-m.svg', fn(True))
     for i, b in enumerate(BUTTONS):
         write(f'btn-{b[0]}.svg', button(i, *b))
-    write('footer.svg', footer())
