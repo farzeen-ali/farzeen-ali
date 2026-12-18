@@ -775,134 +775,384 @@ def method(mob):
     return doc(W, H, body, css + pcss, pdefs)
 
 
-# ── 6. DOMAIN TILES (each one links to its roadmap) ───────────────────────────
-def lemniscate(cx, cy, a, ys):
-    pts = []
-    for k in range(121):
-        t = 2 * math.pi * k / 120
-        dd = 1 + math.sin(t) ** 2
-        pts.append(f'{cx + a * math.cos(t) / dd:.1f},{cy + ys * a * math.sin(t) * math.cos(t) / dd:.1f}')
-    return 'M' + ' L'.join(pts) + 'Z'
+# ── 6. WHAT I BUILD & SECURE: live system map + capability cards ─────────────
+def appear(name, t_in, t_out, T_, lead=.8, slide=8):
+    """Opacity (+ small rise) keyframes: hidden → in at t_in% → out at t_out%. Timeline starts at `lead` of the
+    cycle so the resting frame shows the finished scene."""
+    return (f'.{name}{{animation:{name} {T_}s infinite;animation-delay:-{lead * T_:.2f}s}}'
+            f'@keyframes {name}{{0%,{t_in:.1f}%{{opacity:0;transform:translateY({slide}px)}}'
+            f'{t_in + 4:.1f}%,{t_out:.1f}%{{opacity:1;transform:translateY(0)}}{t_out + 4:.1f}%,100%{{opacity:0;transform:translateY(0)}}}}')
 
 
-def vis_neural(cx, cy, c):
-    random.seed(11)
-    L = [[(-44, -30), (-44, 0), (-44, 30)], [(-15, -42), (-15, -14), (-15, 14), (-15, 42)], [(15, -22), (15, 22)], [(44, 0)]]
-    L = [[(cx + a, cy + b) for a, b in l] for l in L]
-    out = ''.join(f'<line x1="{p[0]}" y1="{p[1]}" x2="{q[0]}" y2="{q[1]}" stroke="#fff" stroke-opacity=".12" stroke-width="1.3"/>'
-                  for la, lb in zip(L, L[1:]) for p in la for q in lb)
-    for k in range(6):
-        path = 'M' + ' L'.join(f'{p[0]},{p[1]}' for p in [random.choice(l) for l in L])
-        out += (f'<circle r="3.2" fill="{[c, "#fff", A2][k % 3]}" filter="url(#glow)" opacity="0"><animateMotion path="{path}" dur="2.4s" begin="-{k * .4:.1f}s" repeatCount="indefinite"/>'
-                f'<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="-{k * .4:.1f}s" repeatCount="indefinite"/></circle>')
-    out += ''.join(f'<circle cx="{px}" cy="{py}" r="6" fill="#07101d" stroke="{c}" stroke-width="1.8"/>' for l in L for px, py in l)
-    return out
+def node_pill(cx, cy, label, c, size=15, h=40, icon_dot=True, name=None):
+    w = measure(label, 's6', size) + (34 if icon_dot else 24) + 12
+    x = cx - w / 2
+    cls = f' class="{name}"' if name else ''
+    return (f'<g{cls}><rect x="{x:.1f}" y="{cy - h / 2:.1f}" width="{w:.1f}" height="{h}" rx="{h / 2}" fill="#0a1424"/>'
+            f'<rect x="{x + .5:.1f}" y="{cy - h / 2 + .5:.1f}" width="{w - 1:.1f}" height="{h - 1}" rx="{h / 2}" stroke="{c}" stroke-opacity=".55"/>'
+            + (f'<circle cx="{x + 18:.1f}" cy="{cy}" r="4.5" fill="{c}"/>' if icon_dot else '')
+            + T(x + (30 if icon_dot else 18), cy + cap('s6', size) / 2, label, 's6', size, TXT) + '</g>'), w
 
 
-def vis_inf(cx, cy, c):
-    p = lemniscate(cx, cy, 52, 1.55)
-    return (f'<path d="{p}" stroke="#fff" stroke-opacity=".09" stroke-width="11" stroke-linejoin="round"/><path d="{p}" stroke="{c}" stroke-opacity=".75" stroke-width="2.5"/>'
-            f'<path d="{p}" pathLength="1000" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="110 890" filter="url(#glow)">'
-            f'<animate attributeName="stroke-dashoffset" values="0;-1000" dur="3.2s" repeatCount="indefinite"/></path>')
+SYS_LAYERS = [
+    ('CLIENTS', 'blue', ['Web · Next.js', 'Mobile · React Native']),
+    ('EDGE', 'cyan', ['WAF + CDN', 'API Gateway']),
+    ('SERVICES', 'amber', ['Auth', 'Users', 'Orders', 'Payments']),
+    ('AI LAYER', 'emerald', ['AI Agents', 'RAG Search', 'n8n Flows']),
+    ('DATA', 'violet', ['PostgreSQL', 'Redis', 'Vector DB', 'Ledger · Web3']),
+]
+PIPE = ['commit', 'build', 'test', 'scan', 'sign', 'deploy']
 
 
-def vis_radar(cx, cy, c):
-    out = ''.join(f'<circle cx="{cx}" cy="{cy}" r="{r}" stroke="#fff" stroke-opacity=".12" stroke-width="1.6"/>' for r in (17, 34, 50))
-    out += f'<path d="M{cx - 54} {cy}H{cx + 54}M{cx} {cy - 54}V{cy + 54}" stroke="#fff" stroke-opacity=".08" stroke-width="1.4"/>'
-    a0 = math.radians(-50)
-    out += (f'<g><path d="M{cx} {cy}L{cx + 50 * math.cos(a0):.1f} {cy + 50 * math.sin(a0):.1f}A50 50 0 0 1 {cx + 50} {cy}Z" fill="{c}" opacity=".32"/>'
-            f'<path d="M{cx} {cy}H{cx + 50}" stroke="{c}" stroke-width="2.4" filter="url(#glow)"/>'
-            f'<animateTransform attributeName="transform" type="rotate" from="0 {cx} {cy}" to="360 {cx} {cy}" dur="3.6s" repeatCount="indefinite"/></g>')
-    for ang, rr in [(35, 30), (150, 42), (255, 22), (310, 44)]:
-        bx, by = cx + rr * math.cos(math.radians(ang)), cy + rr * math.sin(math.radians(ang))
-        out += (f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="4" fill="#fff" filter="url(#glow)" opacity="0">'
-                f'<animate attributeName="opacity" values="1;0" dur="3.6s" begin="{ang / 100:.2f}s" repeatCount="indefinite"/></circle>')
-    return out
+def systems(mob):
+    W = 640 if mob else 1200
+    inner, css = '', ''
+    X = 32 if mob else 44
+    inner += T(X, 56, 'LIVE SYSTEM MAP', 'm7', 13, MUTED, ls=2.6)
+    inner += status(W - X, 51, 'All systems operational' if not mob else 'Operational', 13 if mob else 14)
+    if mob:
+        inner += T(X, 106, 'One engineer.', 's6', 38, TXT, ls=-.8) + accent(X, 154, 'Every layer, secured.', 42)
+        PX0, PY0, PX1 = 20, 196, W - 20
+        LBL_W = 0
+    else:
+        a = 'One engineer. '
+        inner += T(X, 108, a, 's6', 38, TXT, ls=-.8) + accent(X + measure(a, 's6', 38, -.8), 108, 'Every layer, secured.', 44)
+        PX0, PY0, PX1 = 150, 152, 1004
+        LBL_W = 150
+    # layer rows
+    NS = 18 if mob else 16.5
+    NH = 46 if mob else 42
+    rows, y = [], PY0 + (78 if mob else 60)
+    node_x0, node_x1 = PX0 + 20 + LBL_W, PX1 - 20
+    for li, (lname, hue, nodes) in enumerate(SYS_LAYERS):
+        c = HUES[hue]
+        # wrap nodes into lines that fit the node area
+        lines, cur, cw_ = [], [], 0
+        for nlabel in nodes:
+            w = measure(nlabel, 's6', NS) + 46 + 12
+            if cur and cw_ + 14 + w > node_x1 - node_x0:
+                lines.append(cur)
+                cur, cw_ = [], 0
+            cw_ += (14 if cur else 0) + w
+            cur.append((nlabel, w))
+        lines.append(cur)
+        if mob:
+            inner += (f'<rect x="{PX0 + 20}" y="{y - 30}" width="10" height="10" rx="2" fill="{c}"/>'
+                      + T(PX0 + 38, y - 21, f'0{li + 1}  {lname}', 'm7', 13, c, ls=2))
+            y += 14
+        else:
+            inner += (f'<rect x="{PX0 + 22}" y="{y - 6}" width="10" height="10" rx="2" fill="{c}"/>'
+                      + T(PX0 + 40, y + 4.5, f'0{li + 1}  {lname}', 'm7', 13, c, ls=2))
+        row_y0 = y
+        for ln in lines:
+            tw = sum(w for _, w in ln) + 14 * (len(ln) - 1)
+            nx = (node_x0 + node_x1) / 2 - tw / 2
+            for nlabel, w in ln:
+                p, _ = node_pill(nx + w / 2, y, nlabel, c, NS, NH, name=f'rw{li}')
+                inner += p
+                nx += w + 14
+            y += NH + 12
+        rows.append((row_y0, y - NH - 12, c))
+        y += (30 if mob else 14)
+        # rows flash as the request passes through them
+        css += (f'.rw{li}{{animation:rw{li} 5s infinite}}@keyframes rw{li}{{0%,{8 + li * 11:.0f}%,{20 + li * 11:.0f}%,100%{{filter:none}}'
+                f'{12 + li * 11:.0f}%{{filter:drop-shadow(0 0 6px {c})}}}}')
+    # platform bar
+    py = y + 6
+    ph = 56 if mob else 50
+    plat = 'KUBERNETES · DOCKER · TERRAFORM' if mob else 'PLATFORM  ·  KUBERNETES · DOCKER · TERRAFORM  ·  AWS · AZURE · GCP'
+    inner += (f'<rect x="{PX0 + 20}" y="{py}" width="{PX1 - PX0 - 40}" height="{ph}" rx="12" fill="url(#pri)" fill-opacity=".14" stroke="{A2}" stroke-opacity=".5"/>'
+              + T((PX0 + PX1) / 2, py + ph / 2 + cap('m7', 13) / 2, plat, 'm7', 13 if not mob else 14, '#dff8ff', 'middle', ls=2))
+    if mob:
+        inner += T((PX0 + PX1) / 2, py + ph + 26, 'ON AWS · AZURE · GCP', 'm7', 13, A2, 'middle', ls=2)
+    PY1 = py + ph + (54 if mob else 26)
+    # request spines: packets go down (request) and come back up (response)
+    sx1, sx2 = (node_x0 + node_x1) / 2 - (110 if not mob else 70), (node_x0 + node_x1) / 2 + (110 if not mob else 70)
+    top_y, bot_y = PY0 + 40, py
+    inner = (f'<path d="M{sx1} {top_y}V{bot_y}M{sx2} {top_y}V{bot_y}" stroke="#fff" stroke-opacity=".07" stroke-width="2" stroke-dasharray="3 6"/>' + inner)
+    inner += (f'<circle r="5" fill="#fff" filter="url(#glow)"><animateMotion path="M{sx1},{top_y} V{bot_y}" dur="5s" repeatCount="indefinite"/></circle>'
+              f'<circle r="5" fill="{A1}" filter="url(#glow)"><animateMotion path="M{sx2},{bot_y} V{top_y}" dur="5s" begin="-2.5s" repeatCount="indefinite"/></circle>'
+              f'<circle r="4" fill="{A2}" filter="url(#glow)"><animateMotion path="M{sx1},{top_y} V{bot_y}" dur="5s" begin="-1.7s" repeatCount="indefinite"/></circle>'
+              f'<circle r="4" fill="{A3}" filter="url(#glow)"><animateMotion path="M{sx2},{bot_y} V{top_y}" dur="5s" begin="-4.1s" repeatCount="indefinite"/></circle>')
+    # security perimeter with a scanning light
+    per = f'x="{PX0}" y="{PY0}" width="{PX1 - PX0}" height="{PY1 - PY0}" rx="22"'
+    inner += (f'<rect {per} stroke="{A1}" stroke-opacity=".5" stroke-width="2" stroke-dasharray="10 8" class="perim"/>'
+              f'<rect {per} pathLength="1000" stroke="{A1}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="120 880" filter="url(#glow)" style="animation:run 7s linear infinite"/>')
+    css += '.perim{animation:perim 2s linear infinite}@keyframes perim{to{stroke-dashoffset:-36}}'
+    lab = 'SECURITY PERIMETER · ZERO-TRUST · DEVSECOPS' if not mob else 'ZERO-TRUST PERIMETER'
+    lw = measure(lab, 'm7', 12, 1.8) + 44
+    inner += (f'<rect x="{PX0 + 24}" y="{PY0 - 15}" width="{lw:.1f}" height="30" rx="15" fill="#06120f" stroke="{A1}" stroke-opacity=".7"/>'
+              f'<path d="M{PX0 + 40} {PY0 - 7}l7 2.5v5c0 4.2-3 6.6-7 8.3-4-1.7-7-4.1-7-8.3v-5z" fill="{A1}" fill-opacity=".25" stroke="{A1}" stroke-width="1.5"/>'
+              + T(PX0 + 56, PY0 + 4.5, lab, 'm7', 12, '#d9fff1', ls=1.8))
+    # attacks hit the perimeter and get blocked
+    hits = ([(PY0 + 130, 0.0), (PY0 + 300, 1.9), (PY1 - 120, 3.6)] if not mob else [(PX1 - 170, 0.0), (PX1 - 70, 2.5)])
+    for k, (hv, beg) in enumerate(hits):
+        if not mob:
+            sx, sy, ex, ey = 18, hv - 40, PX0 - 2, hv
+        else:
+            sx, sy, ex, ey = hv + 30, PY0 - 90, hv, PY0 - 2
+        path = f'M{sx},{sy} L{ex},{ey}'
+        inner += (f'<g opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.32;.36;1" dur="5.4s" begin="{beg}s" repeatCount="indefinite"/>'
+                  f'<circle r="5" fill="#ff3b5c" filter="url(#glow)"><animateMotion path="{path}" keyPoints="0;1;1" keyTimes="0;.34;1" dur="5.4s" begin="{beg}s" repeatCount="indefinite"/></circle></g>'
+                  f'<circle cx="{ex}" cy="{ey}" r="6" stroke="#ff3b5c" stroke-width="2" opacity="0">'
+                  f'<animate attributeName="r" values="6;6;30;30" keyTimes="0;.34;.5;1" dur="5.4s" begin="{beg}s" repeatCount="indefinite"/>'
+                  f'<animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.33;.35;.5;1" dur="5.4s" begin="{beg}s" repeatCount="indefinite"/></circle>'
+                  f'<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.34;.37;.62;.66;1" dur="5.4s" begin="{beg}s" repeatCount="indefinite"/>'
+                  f'<rect x="{ex + (-92 if not mob else -38):.0f}" y="{ey + (-46 if not mob else 10):.0f}" width="78" height="24" rx="12" fill="#2a0a12" stroke="#ff3b5c"/>'
+                  + T(ex + (-53 if not mob else 1), ey + (-29.5 if not mob else 26.5), 'BLOCKED', 'm7', 11, '#ff8aa0', 'middle', ls=1.6) + '</g>')
+    if not mob:
+        inner += T(18, PY0 + 40, 'THREATS', 'm7', 11.5, '#ff8aa0', ls=2)
+        # CI/CD pipeline on the right, deploying into the platform
+        cx_ = 1100
+        ty0, ty1 = PY0 + 28, py + ph / 2
+        inner += T(cx_, PY0 + 4, 'CI / CD', 'm7', 12, A2, 'middle', ls=2.4)
+        inner += (f'<path d="M{cx_} {ty0}V{ty1 - 40}" stroke="#fff" stroke-opacity=".12" stroke-width="2"/>'
+                  f'<path d="M{cx_} {ty1 - 40}V{ty1}H{PX1 + 6}" stroke="{A2}" stroke-opacity=".5" stroke-width="2" stroke-dasharray="4 5" class="perim"/>'
+                  f'<path d="M{PX1 + 14} {ty1 - 6}l-8 6 8 6" stroke="{A2}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')
+        gap_ = (ty1 - 40 - ty0) / (len(PIPE) - 1)
+        for k, st in enumerate(PIPE):
+            yy = ty0 + k * gap_
+            kt = k / (len(PIPE) - 1) * .7
+            inner += (f'<rect x="{cx_ - 52}" y="{yy - 15}" width="104" height="30" rx="15" fill="#0a1424" stroke="#fff" stroke-opacity=".14"/>'
+                      f'<rect x="{cx_ - 52}" y="{yy - 15}" width="104" height="30" rx="15" fill="{A1}" fill-opacity=".16" stroke="{A1}" opacity="0">'
+                      f'<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;{kt:.3f};{kt + .03:.3f};.9;1" dur="6s" repeatCount="indefinite"/></rect>'
+                      + T(cx_ - 34, yy + 4.5, st, 'm7', 12.5, TXT)
+                      + f'<path d="M{cx_ + 26} {yy}l4 4 7-8" stroke="{A1}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0">'
+                        f'<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;{kt:.3f};{kt + .03:.3f};.9;1" dur="6s" repeatCount="indefinite"/></path>')
+        inner += (f'<circle r="6" fill="#fff" filter="url(#glow)"><animateMotion path="M{cx_},{ty0} V{ty1} H{PX1 + 8}" keyPoints="0;1;1" keyTimes="0;.85;1" dur="6s" repeatCount="indefinite"/></circle>')
+        inner += T(cx_, ty1 + 34, 'SHIPPED DAILY', 'm7', 11, MUTED, 'middle', ls=2)
+    H = int(PY1 + (40 if not mob else 36))
+    blobs = ([(W * .5, 120, 360, 260, 'cyan', .24, -30, 30, 16), (0, H * .6, 260, 300, 'rose', .1, 30, -30, 20), (W, H, 320, 280, 'emerald', .2, -40, -30, 18)] if mob
+             else [(620, 140, 520, 260, 'cyan', .22, -40, 30, 16), (40, 420, 220, 260, 'rose', .1, 30, -30, 20), (1120, 560, 360, 260, 'emerald', .2, -40, -30, 18)])
+    pdefs, body, pcss = panel(W, H, inner, blobs, grid_at=(W / 2, H / 2), comet=(A1, 14))
+    return doc(W, H, body, css + pcss, pdefs)
 
 
-def vis_code(cx, cy, c):
-    x0, y0 = cx - 56, cy - 40
-    out = (f'<rect x="{x0}" y="{y0}" width="112" height="80" rx="10" fill="#07101d" stroke="#fff" stroke-opacity=".14" stroke-width="1.6"/>'
-           f'<path d="M{x0} {y0 + 18}h112" stroke="#fff" stroke-opacity=".1" stroke-width="1.6"/>'
-           + ''.join(f'<circle cx="{x0 + 12 + k * 10}" cy="{y0 + 9}" r="3" fill="{col}"/>' for k, col in enumerate(['#ff5f57', '#febc2e', '#28c840'])))
-    for k, (wd, col) in enumerate(zip([58, 82, 44, 70], [c, '#fff', A2, c])):
-        ind = 12 if k in (1, 2) else 0
-        out += (f'<rect x="{x0 + 12 + ind}" y="{y0 + 27 + k * 12}" width="{wd - ind}" height="6" rx="3" fill="{col}" opacity=".9">'
-                f'<animate attributeName="width" values="{wd - ind};0;{wd - ind};{wd - ind}" keyTimes="0;.15;.45;1" dur="4s" begin="{k * .3:.1f}s" repeatCount="indefinite"/></rect>')
-    return out
+# ── capability cards: each shows a tiny, living product screen ────────────────
+def mock_chat(x, y, w, h, c, p):
+    css, out = '', ''
+    T_ = 9.0
+    ub = 'Summarise this week’s incidents'
+    ubw = measure(ub, 's4', 12.5) + 24
+    out += (f'<g class="{p}a"><rect x="{x + w - ubw}" y="{y}" width="{ubw:.1f}" height="28" rx="14" fill="{c}" fill-opacity=".22" stroke="{c}" stroke-opacity=".5"/>'
+            + T(x + w - ubw + 12, y + 18.5, ub, 's4', 12.5, TXT) + '</g>')
+    css += appear(f'{p}a', 2, 92, T_)
+    ay = y + 40
+    out += f'<circle cx="{x + 11}" cy="{ay + 13}" r="11" fill="{c}"/><path d="M{x + 6} {ay + 13}h10M{x + 11} {ay + 8}v10" stroke="{INK}" stroke-width="2" stroke-linecap="round"/>'
+    # typing dots, then tool calls, then the answer
+    out += (f'<g class="{p}t">' + ''.join(f'<circle cx="{x + 36 + k * 10}" cy="{ay + 13}" r="3" fill="{BODY}"><animate attributeName="cy" values="{ay + 13};{ay + 8};{ay + 13}" dur=".9s" begin="{k * .15}s" repeatCount="indefinite"/></circle>' for k in range(3)) + '</g>')
+    css += (f'.{p}t{{animation:{p}t {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}@keyframes {p}t{{0%,10%{{opacity:0}}13%,28%{{opacity:1}}31%,100%{{opacity:0}}}}')
+    chips = [('retrieve(docs)', A2), ('run n8n flow', GOLD)]
+    cx_ = x + 30
+    for k, (t, cc) in enumerate(chips):
+        cw = measure(t, 'm4', 11) + 26
+        out += (f'<g class="{p}c{k}"><rect x="{cx_:.1f}" y="{ay}" width="{cw:.1f}" height="26" rx="13" fill="#07101d" stroke="{cc}" stroke-opacity=".7"/>'
+                f'<circle cx="{cx_ + 12:.1f}" cy="{ay + 13}" r="3" fill="{cc}"/>' + T(cx_ + 20, ay + 17.5, t, 'm4', 11, '#dfe9f7') + '</g>')
+        css += appear(f'{p}c{k}', 30 + k * 8, 92, T_)
+        cx_ += cw + 8
+    by = ay + 36
+    out += f'<g class="{p}r"><rect x="{x + 30}" y="{by}" width="{w - 30}" height="{h - (by - y)}" rx="12" fill="#fff" fill-opacity=".05" stroke="#fff" stroke-opacity=".1"/>'
+    for k, ww in enumerate([.86, .7, .52]):
+        out += f'<rect x="{x + 44}" y="{by + 14 + k * 13}" width="{(w - 58) * ww:.1f}" height="6" rx="3" fill="{[TXT, BODY, BODY][k]}" opacity="{[.85, .55, .45][k]}"/>'
+    out += '</g>'
+    css += appear(f'{p}r', 50, 92, T_)
+    return out, css
 
 
-def vis_services(cx, cy, c):
-    nodes = [(cx - 46, cy - 24), (cx + 46, cy - 24), (cx, cy + 30)]
-    out = ''
-    paths = [f'M{a[0]},{a[1]} L{b[0]},{b[1]}' for a, b in [(nodes[0], nodes[1]), (nodes[1], nodes[2]), (nodes[2], nodes[0])]]
-    for k, p in enumerate(paths):
-        out += (f'<path d="{p}" stroke="#fff" stroke-opacity=".14" stroke-width="1.6" stroke-dasharray="4 5"/>'
-                f'<circle r="3.5" fill="#fff" filter="url(#glow)"><animateMotion path="{p}" dur="1.6s" begin="-{k * .55:.1f}s" repeatCount="indefinite"/></circle>')
-    for k, (x, y) in enumerate(nodes):
-        out += (f'<rect x="{x - 18}" y="{y - 18}" width="36" height="36" rx="10" fill="#07101d" stroke="{c}" stroke-width="1.8"/>'
-                f'<rect x="{x - 7}" y="{y - 7}" width="14" height="14" rx="3" fill="{c}"><animate attributeName="opacity" values="1;.3;1" dur="1.6s" begin="{k * .55:.1f}s" repeatCount="indefinite"/></rect>')
-    return out
+def mock_pipeline(x, y, w, h, c, p):
+    stages = ['Build', 'Test', 'Scan', 'Sign', 'Deploy']
+    T_ = 6.0
+    out, css = '', ''
+    n = len(stages)
+    gap = (w - 40) / (n - 1)
+    ly = y + 26
+    out += f'<rect x="{x + 20}" y="{ly - 2}" width="{w - 40}" height="4" rx="2" fill="#fff" fill-opacity=".08"/>'
+    out += f'<rect class="{p}f" x="{x + 20}" y="{ly - 2}" width="{w - 40}" height="4" rx="2" fill="url(#pri)"/>'
+    css += (f'.{p}f{{transform-box:fill-box;transform-origin:left;animation:{p}f {T_}s linear infinite;animation-delay:-{.85 * T_:.2f}s}}'
+            f'@keyframes {p}f{{0%{{transform:scaleX(0)}}70%,96%{{transform:scaleX(1);opacity:1}}100%{{transform:scaleX(1);opacity:0}}}}')
+    for k, st in enumerate(stages):
+        sx = x + 20 + k * gap
+        kt = k / (n - 1) * 70
+        out += (f'<circle cx="{sx:.1f}" cy="{ly}" r="13" fill="#07101d" stroke="#fff" stroke-opacity=".2" stroke-width="1.5"/>'
+                f'<g class="{p}s{k}"><circle cx="{sx:.1f}" cy="{ly}" r="13" fill="{A1}"/><path d="M{sx - 5:.1f} {ly}l3.5 3.5 6.5-7" stroke="{INK}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>'
+                + T(sx, ly + 30, st, 'm7', 10.5, BODY, 'middle', ls=1))
+        css += (f'.{p}s{k}{{animation:{p}s{k} {T_}s infinite;animation-delay:-{.85 * T_:.2f}s}}@keyframes {p}s{k}{{0%,{kt:.1f}%{{opacity:0}}{kt + 2:.1f}%,96%{{opacity:1}}100%{{opacity:0}}}}')
+    # production pods come online after deploy
+    py = ly + 52
+    out += T(x, py, 'PRODUCTION · K8S', 'm7', 10, MUTED, ls=1.6)
+    cols = 12
+    pw = (w - (cols - 1) * 5) / cols
+    for k in range(cols * 2):
+        cc, rr = k % cols, k // cols
+        kt = 72 + k * .9
+        out += (f'<rect x="{x + cc * (pw + 5):.1f}" y="{py + 10 + rr * 16}" width="{pw:.1f}" height="11" rx="3" fill="#fff" fill-opacity=".07"/>'
+                f'<rect class="{p}p" style="animation-delay:-{.85 * T_ - k * .05:.2f}s" x="{x + cc * (pw + 5):.1f}" y="{py + 10 + rr * 16}" width="{pw:.1f}" height="11" rx="3" fill="{c}"/>')
+    css += (f'.{p}p{{animation:{p}p {T_}s infinite}}@keyframes {p}p{{0%,72%{{opacity:0}}76%,96%{{opacity:.9}}100%{{opacity:0}}}}')
+    out += T(x + w, py, '24 / 24 RUNNING', 'm7', 10, A1, 'end', ls=1.4)
+    return out, css
 
 
-def vis_chain(cx, cy, c):
-    s, out = 15, ''
-    xs = [cx - 40, cx, cx + 40]
-    for a, b in zip(xs, xs[1:]):
-        out += (f'<line x1="{a + s * .87 + 3:.1f}" y1="{cy}" x2="{b - s * .87 - 3:.1f}" y2="{cy}" stroke="{c}" stroke-width="2.2" stroke-dasharray="4 4">'
-                f'<animate attributeName="stroke-dashoffset" values="16;0" dur=".8s" repeatCount="indefinite"/></line>')
-    for k, x in enumerate(xs):
-        top = f'{x},{cy - s} {x + s * .87:.1f},{cy - s / 2} {x},{cy} {x - s * .87:.1f},{cy - s / 2}'
-        left = f'{x - s * .87:.1f},{cy - s / 2} {x},{cy} {x},{cy + s} {x - s * .87:.1f},{cy + s / 2}'
-        right = f'{x},{cy} {x + s * .87:.1f},{cy - s / 2} {x + s * .87:.1f},{cy + s / 2} {x},{cy + s}'
-        out += (f'<polygon points="{left}" fill="#2a1f5c" stroke="{c}" stroke-width="1.2"/><polygon points="{right}" fill="#3b2d85" stroke="{c}" stroke-width="1.2"/>'
-                f'<polygon points="{top}" fill="#5b47c4" stroke="{c}" stroke-width="1.2"><animate attributeName="fill" values="#5b47c4;#ffffff;#5b47c4;#5b47c4" '
-                f'keyTimes="0;.1;.3;1" dur="2.4s" begin="{k * .8:.1f}s" repeatCount="indefinite"/></polygon>')
-    return out
+def mock_soc(x, y, w, h, c, p):
+    out, css = '', ''
+    rcx, rcy, R = x + 46, y + h / 2, 44
+    out += ''.join(f'<circle cx="{rcx}" cy="{rcy}" r="{r}" stroke="#fff" stroke-opacity=".12"/>' for r in (15, 30, 44))
+    a0 = math.radians(-55)
+    out += (f'<g><path d="M{rcx} {rcy}L{rcx + R * math.cos(a0):.1f} {rcy + R * math.sin(a0):.1f}A{R} {R} 0 0 1 {rcx + R} {rcy}Z" fill="{c}" opacity=".35"/>'
+            f'<path d="M{rcx} {rcy}H{rcx + R}" stroke="{c}" stroke-width="2" filter="url(#glow)"/>'
+            f'<animateTransform attributeName="transform" type="rotate" from="0 {rcx} {rcy}" to="360 {rcx} {rcy}" dur="3.2s" repeatCount="indefinite"/></g>')
+    for ang, rr in [(40, 26), (200, 36), (300, 20)]:
+        bx, by = rcx + rr * math.cos(math.radians(ang)), rcy + rr * math.sin(math.radians(ang))
+        out += (f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="3.5" fill="#fff" opacity="0"><animate attributeName="opacity" values="1;0" dur="3.2s" begin="{ang / 112.5:.2f}s" repeatCount="indefinite"/></circle>')
+    feed = [('BLOCKED', '#ff5c7a', 'SQL injection attempt'), ('ALERT', GOLD, 'Brute force on /login'), ('PATCHED', A1, 'Critical CVE fixed'),
+            ('BLOCKED', '#ff5c7a', 'Port scan from 203.0.113.7'), ('HARDENED', A2, 'SSH config · CIS L1')]
+    fx, fw = x + 106, w - 106
+    RH = 30
+    rows = ''
+    for k in range(len(feed) * 2):
+        tag, cc, msg = feed[k % len(feed)]
+        yy = y + k * RH
+        tw = measure(tag, 'm7', 9.5, 1) + 14
+        rows += (f'<rect x="{fx}" y="{yy}" width="{fw}" height="{RH - 6}" rx="7" fill="#fff" fill-opacity=".04"/>'
+                 f'<rect x="{fx + 6}" y="{yy + 5}" width="{tw:.1f}" height="14" rx="7" fill="{cc}" fill-opacity=".16"/>'
+                 + T(fx + 6 + tw / 2, yy + 15, tag, 'm7', 9.5, cc, 'middle', ls=1)
+                 + T(fx + 14 + tw, yy + 16, msg, 's4', 11.5, '#d7e1f0'))
+    out += (f'<clipPath id="{p}fc"><rect x="{fx}" y="{y}" width="{fw}" height="{h}"/></clipPath>'
+            f'<g clip-path="url(#{p}fc)"><g class="{p}feed">{rows}</g></g>')
+    css += f'.{p}feed{{animation:{p}feed 10s linear infinite}}@keyframes {p}feed{{to{{transform:translateY({-len(feed) * RH}px)}}}}'
+    return out, css
+
+
+def mock_app(x, y, w, h, c, p):
+    T_ = 7.0
+    out, css = '', ''
+    bw = w - 92
+    out += (f'<rect x="{x}" y="{y}" width="{bw}" height="{h}" rx="9" fill="#07101d" stroke="#fff" stroke-opacity=".14"/>'
+            f'<rect x="{x}" y="{y}" width="{bw}" height="16" rx="9" fill="#fff" fill-opacity=".05"/>'
+            + ''.join(f'<circle cx="{x + 10 + k * 8}" cy="{y + 8}" r="2.4" fill="{cc}"/>' for k, cc in enumerate(['#ff5f57', '#febc2e', '#28c840'])))
+    blocks = [(x + 10, y + 24, bw - 20, 10, .5), (x + 10, y + 42, (bw - 20) * .62, 16, 1), (x + 10, y + 64, (bw - 20) * .45, 8, .6)]
+    cwid = (bw - 20 - 16) / 3
+    blocks += [(x + 10 + k * (cwid + 8), y + 82, cwid, h - 92, .35) for k in range(3)]
+    for k, (bx, by, bww, bh, op) in enumerate(blocks):
+        out += f'<rect class="{p}b{k}" x="{bx:.1f}" y="{by:.1f}" width="{bww:.1f}" height="{bh:.1f}" rx="3" fill="{c if k == 1 else "#fff"}" fill-opacity="{op}"/>'
+        css += appear(f'{p}b{k}', 4 + k * 9, 92, T_, slide=5)
+    # phone
+    px = x + bw + 16
+    out += (f'<rect x="{px}" y="{y - 4}" width="76" height="{h + 8}" rx="12" fill="#07101d" stroke="{c}" stroke-opacity=".7" stroke-width="1.5"/>'
+            f'<rect x="{px + 28}" y="{y + 2}" width="20" height="4" rx="2" fill="#fff" fill-opacity=".2"/>')
+    for k in range(4):
+        out += f'<rect class="{p}m{k}" x="{px + 8}" y="{y + 14 + k * 30}" width="60" height="22" rx="6" fill="{c}" fill-opacity="{.45 if k == 0 else .16}"/>'
+        css += appear(f'{p}m{k}', 40 + k * 8, 92, T_, slide=5)
+    # performance score ring
+    rx_, ry_ = x + bw - 26, y + 46
+    circ = 2 * math.pi * 15
+    out += (f'<circle cx="{rx_}" cy="{ry_}" r="15" stroke="#fff" stroke-opacity=".1" stroke-width="3.5"/>'
+            f'<circle class="{p}ring" cx="{rx_}" cy="{ry_}" r="15" stroke="{A1}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="{circ:.1f}" transform="rotate(-90 {rx_} {ry_})"/>'
+            + T(rx_, ry_ + 3.5, '100', 'm7', 9.5, A1, 'middle'))
+    css += (f'.{p}ring{{animation:{p}ring {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}'
+            f'@keyframes {p}ring{{0%,40%{{stroke-dashoffset:{circ:.1f}}}70%,96%{{stroke-dashoffset:0}}100%{{stroke-dashoffset:0;opacity:0}}}}')
+    return out, css
+
+
+def mock_mesh(x, y, w, h, c, p):
+    out, css = '', ''
+    gx, gy = x + 46, y + h / 2
+    svcs = ['auth', 'users', 'orders', 'payments']
+    sx = x + w - 96
+    gap = (h - 8) / (len(svcs) - 1)
+    for k, s in enumerate(svcs):
+        sy = y + 4 + k * gap
+        path = f'M{gx + 30},{gy} C{gx + 90},{gy} {sx - 60},{sy} {sx},{sy}'
+        out += (f'<path d="{path}" stroke="#fff" stroke-opacity=".12" stroke-width="1.5"/>'
+                f'<circle r="3.5" fill="#fff" filter="url(#glow)"><animateMotion path="{path}" dur="1.8s" begin="-{k * .45:.2f}s" repeatCount="indefinite"/></circle>'
+                f'<rect x="{sx}" y="{sy - 12}" width="96" height="24" rx="12" fill="#07101d" stroke="{c}" stroke-opacity=".6"/>'
+                f'<circle cx="{sx + 13}" cy="{sy}" r="3.5" fill="{c}"><animate attributeName="opacity" values="1;.25;1" dur="1.8s" begin="-{k * .45:.2f}s" repeatCount="indefinite"/></circle>'
+                + T(sx + 24, sy + 4, s, 'm7', 11, '#dfe9f7'))
+    out += (f'<rect x="{gx - 34}" y="{gy - 26}" width="68" height="52" rx="12" fill="{c}" fill-opacity=".16" stroke="{c}" stroke-opacity=".8"/>'
+            + T(gx, gy - 2, 'API', 's6', 14, TXT, 'middle') + T(gx, gy + 14, 'gateway', 'm7', 9.5, BODY, 'middle')
+            + f'<circle cx="{gx}" cy="{gy}" r="34" stroke="{c}" stroke-width="1.5" opacity="0"><animate attributeName="r" values="30;46" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".6;0" dur="1.8s" repeatCount="indefinite"/></circle>')
+    out += T(gx, y + h + 2, 'p95 · 12ms', 'm7', 10, A1, 'middle', ls=1.2)
+    return out, css
+
+
+def mock_chain(x, y, w, h, c, p):
+    T_ = 6.0
+    out, css = '', ''
+    bw, bh = 82, 74
+    gap = (w - 4 * bw) / 3
+    hashes = ['0x7f3a…c1', '0x91be…44', '0x2d07…9a', '0xa8f1…3e']
+    for k in range(4):
+        bx = x + k * (bw + gap)
+        by = y + (h - bh) / 2
+        last = k == 3
+        grp = (f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw}" height="{bh}" rx="10" fill="#07101d" stroke="{c}" stroke-opacity="{1 if last else .55}"/>'
+               + T(bx + 10, by + 20, f'#{1040 + k}', 's6', 13, TXT) + T(bx + 10, by + 38, hashes[k], 'm4', 9.5, BODY)
+               + f'<rect x="{bx + 10:.1f}" y="{by + 50}" width="{bw - 20}" height="5" rx="2.5" fill="#fff" fill-opacity=".08"/>')
+        if last:
+            grp += (f'<rect class="{p}mine" x="{bx + 10:.1f}" y="{by + 50}" width="{bw - 20}" height="5" rx="2.5" fill="{c}"/>'
+                    f'<g class="{p}ok"><circle cx="{bx + bw - 12:.1f}" cy="{by + 14}" r="7" fill="{A1}"/><path d="M{bx + bw - 15:.1f} {by + 14}l2 2 4-4.5" stroke="{INK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>')
+            out += f'<g class="{p}nb">{grp}</g>'
+            css += (f'.{p}nb{{animation:{p}nb {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}@keyframes {p}nb{{0%{{transform:translateX(40px);opacity:0}}12%,94%{{transform:translateX(0);opacity:1}}100%{{opacity:0}}}}'
+                    f'.{p}mine{{transform-box:fill-box;transform-origin:left;animation:{p}mine {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}@keyframes {p}mine{{0%,12%{{transform:scaleX(0)}}60%,100%{{transform:scaleX(1)}}}}'
+                    f'.{p}ok{{animation:{p}ok {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}@keyframes {p}ok{{0%,60%{{opacity:0}}64%,94%{{opacity:1}}100%{{opacity:0}}}}')
+        else:
+            out += grp + f'<rect x="{bx + 10:.1f}" y="{by + 50}" width="{bw - 20}" height="5" rx="2.5" fill="{c}" fill-opacity=".8"/>'
+        if k < 3:
+            lx = bx + bw
+            out += (f'<line x1="{lx + 3:.1f}" y1="{by + bh / 2}" x2="{lx + gap - 3:.1f}" y2="{by + bh / 2}" stroke="{c}" stroke-width="2" stroke-dasharray="4 4">'
+                    f'<animate attributeName="stroke-dashoffset" values="16;0" dur=".8s" repeatCount="indefinite"/></line>')
+    out += T(x, y + h + 2, 'MINING BLOCK #1043 · VERIFIED ON-CHAIN', 'm7', 9.5, MUTED, ls=1.2)
+    return out, css
 
 
 DOMAINS = [
-    ('dom-ai', 'AI · AUTOMATION', 'AI Engineering & Automation', 'LLM apps, agentic workflows and RAG pipelines with LangChain, LangGraph, FastAPI & n8n.',
-     'LANGCHAIN · LANGGRAPH · RAG · N8N', 'emerald', vis_neural, playlist('PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t')),
-    ('dom-devsecops', 'DEVSECOPS · CLOUD', 'DevSecOps & Cloud', 'Zero-Trust pipelines on AWS, Azure & GCP — IaC, secrets and scanning in every deploy.',
-     'KUBERNETES · TERRAFORM · VAULT · TRIVY', 'cyan', vis_inf, playlist('PL5OhSdfH4uDuu68QysMwmjyByrfCLpMqR')),
-    ('dom-security', 'OFFENSIVE SECURITY', 'Cyber Security', 'Offensive audits, vulnerability management, SIEM/SOC operations and system hardening.',
-     'BURP SUITE · METASPLOIT · WAZUH · SPLUNK', 'rose', vis_radar, playlist('PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY')),
+    ('dom-ai', 'AI · AUTOMATION', 'AI Engineering & Automation', 'LLM apps, agentic workflows and RAG pipelines that do real work — not demos.',
+     'LANGCHAIN · LANGGRAPH · RAG · N8N', 'emerald', (mock_chat, 'agent.chat'), playlist('PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t')),
+    ('dom-devsecops', 'DEVSECOPS · CLOUD', 'DevSecOps & Cloud', 'Zero-Trust pipelines on AWS, Azure & GCP — every deploy built, scanned and signed.',
+     'KUBERNETES · TERRAFORM · VAULT · TRIVY', 'cyan', (mock_pipeline, 'pipeline.yml'), playlist('PL5OhSdfH4uDuu68QysMwmjyByrfCLpMqR')),
+    ('dom-security', 'OFFENSIVE SECURITY', 'Cyber Security', 'Attack it before attackers do — audits, vulnerability management, SOC and hardening.',
+     'BURP SUITE · METASPLOIT · WAZUH · SPLUNK', 'rose', (mock_soc, 'soc.monitor'), playlist('PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY')),
     ('dom-fullstack', 'WEB · MOBILE', 'Full-Stack & Mobile', 'High-throughput web and cross-platform apps with Next.js, NestJS and React Native.',
-     'NEXT.JS · NESTJS · REACT NATIVE', 'blue', vis_code, playlist('PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos')),
-    ('dom-microservices', 'BACKEND · SCALE', 'Microservices & APIs', 'Event-driven services and APIs that scale — NestJS microservices, GraphQL & Redis.',
-     'MICROSERVICES · GRAPHQL · REDIS · DOCKER', 'amber', vis_services, playlist('PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8')),
-    ('dom-blockchain', 'WEB3', 'Blockchain Engineering', 'Solidity smart contracts and decentralized systems built for the EVM.',
-     'SOLIDITY · WEB3 · EVM · ETHEREUM', 'violet', vis_chain, playlist('PL5OhSdfH4uDvKfoYd1GRf5KCu7kvgYSw_')),
+     'NEXT.JS · NESTJS · REACT NATIVE', 'blue', (mock_app, 'app.preview'), playlist('PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos')),
+    ('dom-microservices', 'BACKEND · SCALE', 'Microservices & APIs', 'Event-driven services behind one gateway — built to stay fast under real traffic.',
+     'MICROSERVICES · GRAPHQL · REDIS · DOCKER', 'amber', (mock_mesh, 'gateway.mesh'), playlist('PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8')),
+    ('dom-blockchain', 'WEB3', 'Blockchain Engineering', 'Solidity smart contracts and decentralized systems, verified on-chain.',
+     'SOLIDITY · WEB3 · EVM · ETHEREUM', 'violet', (mock_chain, 'ledger.chain'), playlist('PL5OhSdfH4uDvKfoYd1GRf5KCu7kvgYSw_')),
 ]
 TW = 400  # tile width: 2-up on laptops, 1-up on phones
 
 
 def domain_tile(i, dom, h=None):
-    key, cat, title, desc, tags, hue, vis, _ = dom
+    key, cat, title, desc, tags, hue, (mock, fname), _ = dom
     c = HUES[hue]
-    TH = 122
-    d_lines = wrap(desc, 's4', 15.5, TW - 48)
-    hh = h or int(TH + 66 + len(d_lines) * 23 + 70)
-    inner = (f'<g><ellipse class="tb" cx="{TW * .62:.0f}" cy="10" rx="{TW * .52:.0f}" ry="{TH * 1.1:.0f}" fill="url(#h_{hue})" opacity=".42"/>'
-             f'<rect width="{TW}" height="{TH}" fill="url(#grid)"/></g>'
-             f'<rect y="{TH}" width="{TW}" height="1" fill="#fff" fill-opacity=".07"/>')
-    inner += T(22, 32, cat, 'm7', 11, '#dfe7f5', ls=2)
-    inner += T(TW - 20, TH - 16, f'0{i + 1}', 'i4', 84, '#fff', 'end', extra=' fill-opacity=".13"')
-    inner += f'<g transform="translate(96 {TH / 2 + 8}) scale(.72)">{vis(0, 0, c)}</g>'
-    ty = TH + 42
-    inner += T(22, ty, title, 's6', 22, TXT, ls=-.3)
-    fit(title, 's6', 22, -.3, TW - 44, 'domain title')
-    dy = ty + 8
+    MX, MY, MW, MH = 12, 12, TW - 24, 196
+    d_lines = wrap(desc, 's4', 15.5, TW - 44)
+    hh = h or int(MY + MH + 70 + len(d_lines) * 23 + 92)
+    p = f'd{i}'
+    inner = (f'<ellipse class="tb" cx="{TW * .6:.0f}" cy="{MY + 40}" rx="{TW * .55:.0f}" ry="150" fill="url(#h_{hue})" opacity=".3"/>'
+             f'<rect x="{MX}" y="{MY}" width="{MW}" height="{MH}" rx="14" fill="#07101d" fill-opacity=".86"/>'
+             f'<rect x="{MX + .5}" y="{MY + .5}" width="{MW - 1}" height="{MH - 1}" rx="14" stroke="#fff" stroke-opacity=".12"/>'
+             f'<rect x="{MX}" y="{MY}" width="{MW}" height="26" rx="14" fill="#fff" fill-opacity=".03"/>'
+             + ''.join(f'<circle cx="{MX + 16 + k * 12}" cy="{MY + 13}" r="3.6" fill="{cc}" fill-opacity=".85"/>' for k, cc in enumerate(['#ff5f57', '#febc2e', '#28c840']))
+             + T(MX + MW / 2, MY + 17, fname, 'm4', 11, MUTED, 'middle')
+             + f'<circle cx="{MX + MW - 18}" cy="{MY + 13}" r="3.5" fill="{c}" class="pulse"/>')
+    m, mcss = mock(MX + 20, MY + 44, MW - 40, MH - 64, c, p)
+    inner += m
+    ty = MY + MH + 34
+    inner += T(22, ty, cat, 'm7', 11, c, ls=2)
+    inner += T(TW - 20, ty + 4, f'0{i + 1}', 'i4', 40, '#fff', 'end', extra=' fill-opacity=".16"')
+    ty += 34
+    inner += T(22, ty, title, 's6', 23, TXT, ls=-.4)
+    fit(title, 's6', 23, -.4, TW - 80, 'domain title')
+    dy = ty + 6
     for ln in d_lines:
         dy += 23
         inner += T(22, dy, ln, 's4', 15.5, BODY)
-    inner += T(22, hh - 52, tags, 'm7', 10.5, MUTED, ls=1.4)
+    inner += T(22, hh - 50, tags, 'm7', 10.5, MUTED, ls=1.4)
     fit(tags, 'm7', 10.5, 1.4, TW - 44, 'domain tags')
-    inner += (T(22, hh - 22, 'Watch the roadmap', 's6', 14, c)
-              + f'<g class="nudge"><path d="M{22 + measure("Watch the roadmap", "s6", 14) + 10:.1f} {hh - 27}h12m-4.5-4.5l4.5 4.5-4.5 4.5" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>')
-    css = '.tb{animation:tb 9s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes tb{to{transform:translate(-40px,14px) scale(1.15)}}'
-    pdefs, body, pcss = panel(TW, hh, inner, [], rx=20, grid_at=(TW * .7, 40), fill=SURF, comet=(c, 8 + i * .7))
+    inner += (T(22, hh - 20, 'Watch the roadmap', 's6', 14.5, c)
+              + f'<g class="nudge"><path d="M{22 + measure("Watch the roadmap", "s6", 14.5) + 10:.1f} {hh - 25}h12m-4.5-4.5l4.5 4.5-4.5 4.5" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>')
+    css = mcss + '.tb{animation:tb 9s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes tb{to{transform:translate(-40px,14px) scale(1.15)}}'
+    pdefs, body, pcss = panel(TW, hh, inner, [], rx=20, grid_at=(TW * .7, 60), fill=SURF, comet=(c, 8 + i * .7))
     return doc(TW, hh, body, css + pcss, pdefs), hh
 
 
@@ -1412,7 +1662,7 @@ def footer(mob):
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     print('Building assets ->', os.path.normpath(OUT))
-    for name, fn in [('hero', hero), ('stats', stats), ('method', method), ('streak', streak_banner), ('featured-rm', featured_roadmap),
+    for name, fn in [('hero', hero), ('stats', stats), ('method', method), ('systems', systems), ('streak', streak_banner), ('featured-rm', featured_roadmap),
                      ('featured', featured), ('tools', tools), ('cta', cta), ('footer', footer)]:
         write(f'{name}.svg', fn(False))
         write(f'{name}-m.svg', fn(True))

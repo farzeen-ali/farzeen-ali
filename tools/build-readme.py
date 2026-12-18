@@ -14,7 +14,7 @@ spec = importlib.util.spec_from_file_location('assets', os.path.join(HERE, 'buil
 A = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(A)
 
-V = '?v=8'
+V = '?v=9'
 RAW = 'https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/'
 SITE = A.LINKS['website']
 YT = A.LINKS['youtube']
@@ -84,6 +84,8 @@ As **Program Manager & Faculty at Denning**, I mentor engineers on University of
 <br/><br/>
 
 {heading('build', '02 — What I build & secure')}
+
+{pic('systems', 'Live system map — one engineer, every layer secured: clients, edge, microservices, AI agents and data on Kubernetes across AWS, Azure and GCP, inside a Zero-Trust DevSecOps perimeter that blocks attacks, with CI/CD shipping daily.')}
 
 <p align="center">
 {doms}
