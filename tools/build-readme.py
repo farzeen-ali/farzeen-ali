@@ -14,7 +14,7 @@ spec = importlib.util.spec_from_file_location('assets', os.path.join(HERE, 'buil
 A = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(A)
 
-V = '?v=9'
+V = '?v=10'
 RAW = 'https://raw.githubusercontent.com/farzeen-ali/farzeen-ali/main/assets/'
 SITE = A.LINKS['website']
 YT = A.LINKS['youtube']
@@ -45,7 +45,21 @@ def buttons(keys):
         f'  <a href="{meta[k][0]}"><img src="{RAW}btn-{k}.svg{V}" height="40" alt="{meta[k][1]}"/></a>' for k in keys) + '\n</p>'
 
 
-doms = '\n'.join(tile(f'{d[0]}.svg', d[7], f'{d[2]} — {d[3]} Watch the roadmap.') for d in A.DOMAINS)
+def dom_alt(d):
+    return f'{d[3]} — {d[4]} Watch the free roadmap on The Techzeen.'
+
+
+# bento rhythm: a wide hero card, then a pair of tiles, repeated
+_blocks, _pair = [], []
+for d in A.DOMAINS:
+    if d[1] == 'wide':
+        _blocks.append(pic(d[0], dom_alt(d), d[8]))
+    else:
+        _pair.append(tile(f'{d[0]}.svg', d[8], dom_alt(d)))
+        if len(_pair) == 2:
+            _blocks.append('<p align="center">\n' + '\n'.join(_pair) + '\n</p>')
+            _pair = []
+doms = '\n\n'.join(_blocks)
 rms = '\n'.join(tile(f'rm-{i + 2:02d}.svg', r[3], f'{r[0]} — {r[5].lower()}, free in Urdu / Hindi') for i, r in enumerate(A.ROADMAPS))
 rms += '\n' + tile('rm-all.svg', A.LINKS['playlists'], 'Check all playlists on The Techzeen YouTube channel')
 rvs = '\n'.join(tile(f'rv-{i + 1}.svg', A.REVIEWS_URL, f'{r[1]}, verified Techzeen learner: {r[0]}') for i, r in enumerate(A.REVIEWS))
@@ -87,9 +101,9 @@ As **Program Manager & Faculty at Denning**, I mentor engineers on University of
 
 {pic('systems', 'Live system map — one engineer, every layer secured: clients, edge, microservices, AI agents and data on Kubernetes across AWS, Azure and GCP, inside a Zero-Trust DevSecOps perimeter that blocks attacks, with CI/CD shipping daily.')}
 
-<p align="center">
+<br/>
+
 {doms}
-</p>
 
 <br/>
 

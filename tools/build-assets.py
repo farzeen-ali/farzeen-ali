@@ -928,232 +928,500 @@ def systems(mob):
     return doc(W, H, body, css + pcss, pdefs)
 
 
-# ── capability cards: each shows a tiny, living product screen ────────────────
-def mock_chat(x, y, w, h, c, p):
-    css, out = '', ''
-    T_ = 9.0
-    ub = 'Summarise this week’s incidents'
-    ubw = measure(ub, 's4', 12.5) + 24
-    out += (f'<g class="{p}a"><rect x="{x + w - ubw}" y="{y}" width="{ubw:.1f}" height="28" rx="14" fill="{c}" fill-opacity=".22" stroke="{c}" stroke-opacity=".5"/>'
-            + T(x + w - ubw + 12, y + 18.5, ub, 's4', 12.5, TXT) + '</g>')
-    css += appear(f'{p}a', 2, 92, T_)
-    ay = y + 40
-    out += f'<circle cx="{x + 11}" cy="{ay + 13}" r="11" fill="{c}"/><path d="M{x + 6} {ay + 13}h10M{x + 11} {ay + 8}v10" stroke="{INK}" stroke-width="2" stroke-linecap="round"/>'
-    # typing dots, then tool calls, then the answer
-    out += (f'<g class="{p}t">' + ''.join(f'<circle cx="{x + 36 + k * 10}" cy="{ay + 13}" r="3" fill="{BODY}"><animate attributeName="cy" values="{ay + 13};{ay + 8};{ay + 13}" dur=".9s" begin="{k * .15}s" repeatCount="indefinite"/></circle>' for k in range(3)) + '</g>')
-    css += (f'.{p}t{{animation:{p}t {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}@keyframes {p}t{{0%,10%{{opacity:0}}13%,28%{{opacity:1}}31%,100%{{opacity:0}}}}')
-    chips = [('retrieve(docs)', A2), ('run n8n flow', GOLD)]
-    cx_ = x + 30
-    for k, (t, cc) in enumerate(chips):
-        cw = measure(t, 'm4', 11) + 26
-        out += (f'<g class="{p}c{k}"><rect x="{cx_:.1f}" y="{ay}" width="{cw:.1f}" height="26" rx="13" fill="#07101d" stroke="{cc}" stroke-opacity=".7"/>'
-                f'<circle cx="{cx_ + 12:.1f}" cy="{ay + 13}" r="3" fill="{cc}"/>' + T(cx_ + 20, ay + 17.5, t, 'm4', 11, '#dfe9f7') + '</g>')
-        css += appear(f'{p}c{k}', 30 + k * 8, 92, T_)
-        cx_ += cw + 8
-    by = ay + 36
-    out += f'<g class="{p}r"><rect x="{x + 30}" y="{by}" width="{w - 30}" height="{h - (by - y)}" rx="12" fill="#fff" fill-opacity=".05" stroke="#fff" stroke-opacity=".1"/>'
-    for k, ww in enumerate([.86, .7, .52]):
-        out += f'<rect x="{x + 44}" y="{by + 14 + k * 13}" width="{(w - 58) * ww:.1f}" height="6" rx="3" fill="{[TXT, BODY, BODY][k]}" opacity="{[.85, .55, .45][k]}"/>'
-    out += '</g>'
-    css += appear(f'{p}r', 50, 92, T_)
+# ── capability cards: six living isometric worlds ─────────────────────────────
+NAVY = '#13213a'
+LBL = 1.0  # scene label size factor, set per format so labels stay legible once GitHub scales the card
+
+
+def _rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def mix(a, b, t):
+    ra, rb = _rgb(a), _rgb(b)
+    return '#%02x%02x%02x' % tuple(round(x + (y - x) * t) for x, y in zip(ra, rb))
+
+
+class Iso:
+    """Isometric projection: x runs down-right, y runs down-left, z runs up."""
+
+    def __init__(self, ox, oy, u):
+        self.ox, self.oy, self.u = ox, oy, u
+
+    def p(self, x, y, z=0.0):
+        return self.ox + (x - y) * self.u * .866, self.oy + (x + y) * self.u * .5 - z * self.u
+
+    def pts(self, *ps):
+        return ' '.join(f'{a:.1f},{b:.1f}' for a, b in (self.p(*q) for q in ps))
+
+    def box(self, x, y, z, w, d, h, c, edge=None, op=1.0, top=None):
+        tp = top or mix(c, '#ffffff', .12)
+        lf, rt = mix(c, NAVY, .42), mix(c, NAVY, .64)
+        e = edge or mix(c, '#ffffff', .45)
+        st = f' stroke="{e}" stroke-opacity=".55" stroke-width="1" stroke-linejoin="round"'
+        o = f' opacity="{op}"' if op != 1 else ''
+        return (f'<g{o}><polygon points="{self.pts((x, y + d, z), (x + w, y + d, z), (x + w, y + d, z + h), (x, y + d, z + h))}" fill="{lf}"{st}/>'
+                f'<polygon points="{self.pts((x + w, y, z), (x + w, y + d, z), (x + w, y + d, z + h), (x + w, y, z + h))}" fill="{rt}"{st}/>'
+                f'<polygon points="{self.pts((x, y, z + h), (x + w, y, z + h), (x + w, y + d, z + h), (x, y + d, z + h))}" fill="{tp}"{st}/></g>')
+
+    def line(self, a, b, stroke, w=1.0, op=1.0, extra=''):
+        (x1, y1), (x2, y2) = self.p(*a), self.p(*b)
+        return f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{stroke}" stroke-width="{w}" stroke-opacity="{op}"{extra}/>'
+
+    def vec(self, dx, dy, dz=0.0):
+        return dx * self.u * .866 - dy * self.u * .866, (dx + dy) * self.u * .5 - dz * self.u
+
+
+def scene_ai(cx, cy, c, p, scale=1.0):
+    """A server tower feeding a glowing AI core; agents orbit, documents fly in, an n8n flow runs on the floor."""
+    I = Iso(cx + 12 * scale, cy - 22 * scale, 27 * scale)
+    out, css = '', ''
+    out += I.box(0, 0, 0, 7, 7, .35, NAVY, edge=c)
+    for k in range(1, 7):
+        out += I.line((k, 0, .35), (k, 7, .35), c, .8, .16) + I.line((0, k, .35), (7, k, .35), c, .8, .16)
+    # n8n workflow on the floor
+    nodes = [(.7, 4.9), (2.1, 5.6), (3.7, 5.2), (5.2, 5.8)]
+    for (ax, ay), (bx, by) in zip(nodes, nodes[1:]):
+        out += I.line((ax + .4, ay + .4, .5), (bx + .4, by + .4, .5), GOLD, 1.6, .7, ' stroke-dasharray="4 4"')
+    path = 'M' + ' L'.join('{:.1f},{:.1f}'.format(*I.p(x + .4, y + .4, .5)) for x, y in nodes)
+    for x, y in nodes:
+        out += I.box(x, y, .35, .8, .8, .45, GOLD)
+    out += f'<circle r="{3.5 * scale:.1f}" fill="#fff" filter="url(#glow)"><animateMotion path="{path}" dur="3s" repeatCount="indefinite"/></circle>'
+    # server tower with blinking racks
+    out += I.box(2.5, 1.6, .35, 2, 2, 3.4, c)
+    for k in range(7):
+        z = .75 + k * .42
+        out += (I.line((4.5, 1.9, z), (4.5, 3.3, z), '#ffffff', 1.6, .9, f' class="{p}led" style="animation-delay:{-k * .37:.2f}s"')
+                + I.line((2.8, 3.6, z), (4.2, 3.6, z), c, 1.6, .9, f' class="{p}led" style="animation-delay:{-k * .29 - .5:.2f}s"'))
+    css += f'.{p}led{{animation:{p}led 1.6s steps(2) infinite}}@keyframes {p}led{{50%{{stroke-opacity:.15}}}}'
+    tx, ty = I.p(3.5, 2.6, 3.75)
+    ox_, oy_ = tx, ty - 92 * scale
+    # beam + data streams up into the core
+    out += (f'<polygon points="{tx - 26 * scale:.1f},{ty:.1f} {tx + 26 * scale:.1f},{ty:.1f} {ox_ + 10 * scale:.1f},{oy_:.1f} {ox_ - 10 * scale:.1f},{oy_:.1f}" fill="{c}" opacity=".14"/>')
+    for k, dx in enumerate((-12, 0, 12)):
+        out += (f'<line x1="{tx + dx * scale:.1f}" y1="{ty:.1f}" x2="{ox_ + dx * .4 * scale:.1f}" y2="{oy_ + 22 * scale:.1f}" stroke="{c}" stroke-width="2" '
+                f'stroke-dasharray="3 7" class="{p}up" style="animation-delay:{-k * .2:.1f}s"/>')
+    css += f'.{p}up{{animation:{p}up .8s linear infinite}}@keyframes {p}up{{to{{stroke-dashoffset:10}}}}'
+    # the core
+    out += (f'<radialGradient id="{p}core"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="{mix(c, "#ffffff", .3)}"/>'
+            f'<stop offset="1" stop-color="{c}" stop-opacity="0"/></radialGradient>'
+            f'<circle cx="{ox_:.1f}" cy="{oy_:.1f}" r="{54 * scale:.1f}" fill="url(#{p}core)" opacity=".55" class="{p}pul"/>'
+            f'<circle cx="{ox_:.1f}" cy="{oy_:.1f}" r="{22 * scale:.1f}" fill="url(#{p}core)"/>')
+    css += (f'.{p}pul{{transform-box:fill-box;transform-origin:center;animation:{p}pul 2.4s ease-in-out infinite}}'
+            f'@keyframes {p}pul{{50%{{transform:scale(1.18);opacity:.85}}}}')
+    for k, (rx, ry, rot, dur, n) in enumerate([(76, 22, -14, 5, 3), (96, 26, 18, 7.5, 2)]):
+        rx, ry = rx * scale, ry * scale
+        e = f'M{ox_ - rx:.1f},{oy_:.1f} a{rx:.1f},{ry:.1f} 0 1,0 {2 * rx:.1f},0 a{rx:.1f},{ry:.1f} 0 1,0 {-2 * rx:.1f},0'
+        out += f'<g transform="rotate({rot} {ox_:.1f} {oy_:.1f})"><path d="{e}" stroke="{c}" stroke-opacity=".45" stroke-width="1.3"/>'
+        for j in range(n):
+            out += (f'<circle r="{4.5 * scale:.1f}" fill="{["#ffffff", A2, GOLD][j % 3]}" filter="url(#glow)">'
+                    f'<animateMotion path="{e}" dur="{dur}s" begin="-{dur * j / n:.2f}s" repeatCount="indefinite"/></circle>')
+        out += '</g>'
+    # documents (RAG) flying into the core
+    for k in range(3):
+        dx0, dy0 = ox_ - 215 * scale, oy_ - 50 * scale + k * 48 * scale
+        out += (f'<g class="{p}doc" style="animation-delay:{-k * 1.4:.1f}s"><g transform="translate({dx0:.1f} {dy0:.1f}) scale({scale:.2f})">'
+                f'<rect width="34" height="42" rx="5" fill="#0a1424" stroke="{A2}" stroke-opacity=".8"/>'
+                + ''.join(f'<rect x="7" y="{9 + j * 8}" width="{[20, 16, 18, 12][j]}" height="3" rx="1.5" fill="{A2}" opacity=".7"/>' for j in range(4))
+                + '</g></g>')
+    css += (f'.{p}doc{{animation:{p}doc 4.2s cubic-bezier(.5,0,.6,1) infinite;transform-box:fill-box;transform-origin:center}}'
+            f'@keyframes {p}doc{{0%{{transform:translate(0,0);opacity:0}}12%{{opacity:1}}70%{{opacity:1}}'
+            f'100%{{transform:translate({175 * scale:.0f}px,{22 * scale:.0f}px) scale(.3);opacity:0}}}}')
+    labels = [(ox_ + 96 * scale, oy_ - 40 * scale, 'AGENTS', c), (ox_ - 213 * scale, oy_ + 112 * scale, 'RAG', A2),
+              (I.p(5.6, 6.9, .5)[0] + 10, I.p(5.6, 6.9, .5)[1] + 26 * scale, 'N8N FLOW', GOLD)]
+    for lx, ly, t, cc in labels:
+        out += T(lx, ly, t, 'm7', 11 * LBL, cc, ls=1.8)
     return out, css
 
 
-def mock_pipeline(x, y, w, h, c, p):
-    stages = ['Build', 'Test', 'Scan', 'Sign', 'Deploy']
-    T_ = 6.0
+def scene_pipeline(cx, cy, c, p, scale=1.0):
+    """Containers ride a belt through a security scanner — grey in, green and signed out — into the cloud."""
+    I = Iso(cx - 105 * scale, cy - 46 * scale, 19 * scale)
     out, css = '', ''
-    n = len(stages)
-    gap = (w - 40) / (n - 1)
-    ly = y + 26
-    out += f'<rect x="{x + 20}" y="{ly - 2}" width="{w - 40}" height="4" rx="2" fill="#fff" fill-opacity=".08"/>'
-    out += f'<rect class="{p}f" x="{x + 20}" y="{ly - 2}" width="{w - 40}" height="4" rx="2" fill="url(#pri)"/>'
-    css += (f'.{p}f{{transform-box:fill-box;transform-origin:left;animation:{p}f {T_}s linear infinite;animation-delay:-{.85 * T_:.2f}s}}'
-            f'@keyframes {p}f{{0%{{transform:scaleX(0)}}70%,96%{{transform:scaleX(1);opacity:1}}100%{{transform:scaleX(1);opacity:0}}}}')
-    for k, st in enumerate(stages):
-        sx = x + 20 + k * gap
-        kt = k / (n - 1) * 70
-        out += (f'<circle cx="{sx:.1f}" cy="{ly}" r="13" fill="#07101d" stroke="#fff" stroke-opacity=".2" stroke-width="1.5"/>'
-                f'<g class="{p}s{k}"><circle cx="{sx:.1f}" cy="{ly}" r="13" fill="{A1}"/><path d="M{sx - 5:.1f} {ly}l3.5 3.5 6.5-7" stroke="{INK}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>'
-                + T(sx, ly + 30, st, 'm7', 10.5, BODY, 'middle', ls=1))
-        css += (f'.{p}s{k}{{animation:{p}s{k} {T_}s infinite;animation-delay:-{.85 * T_:.2f}s}}@keyframes {p}s{k}{{0%,{kt:.1f}%{{opacity:0}}{kt + 2:.1f}%,96%{{opacity:1}}100%{{opacity:0}}}}')
-    # production pods come online after deploy
-    py = ly + 52
-    out += T(x, py, 'PRODUCTION · K8S', 'm7', 10, MUTED, ls=1.6)
-    cols = 12
-    pw = (w - (cols - 1) * 5) / cols
-    for k in range(cols * 2):
-        cc, rr = k % cols, k // cols
-        kt = 72 + k * .9
-        out += (f'<rect x="{x + cc * (pw + 5):.1f}" y="{py + 10 + rr * 16}" width="{pw:.1f}" height="11" rx="3" fill="#fff" fill-opacity=".07"/>'
-                f'<rect class="{p}p" style="animation-delay:-{.85 * T_ - k * .05:.2f}s" x="{x + cc * (pw + 5):.1f}" y="{py + 10 + rr * 16}" width="{pw:.1f}" height="11" rx="3" fill="{c}"/>')
-    css += (f'.{p}p{{animation:{p}p {T_}s infinite}}@keyframes {p}p{{0%,72%{{opacity:0}}76%,96%{{opacity:.9}}100%{{opacity:0}}}}')
-    out += T(x + w, py, '24 / 24 RUNNING', 'm7', 10, A1, 'end', ls=1.4)
+    out += I.box(0, 0, 0, 11, 1.8, .35, NAVY, edge=c)
+    out += I.line((0, .9, .36), (11, .9, .36), c, 2, .5, f' stroke-dasharray="6 8" class="{p}belt"')
+    css += f'.{p}belt{{animation:{p}belt .6s linear infinite}}@keyframes {p}belt{{to{{stroke-dashoffset:-14}}}}'
+    # back pillar of the scanner (behind the boxes)
+    out += I.box(5.2, -.75, .35, .45, .45, 2.5, c)
+    # containers
+    dx, dy = I.vec(9.3, 0)
+    for k in range(3):
+        grey = I.box(.3, .35, .35, 1.1, 1.1, .95, '#6b7a96')
+        green = I.box(.3, .35, .35, 1.1, 1.1, .95, A1)
+        dl = f' style="animation-delay:{-k * 2:.1f}s"'
+        out += (f'<g class="{p}box"{dl}><g class="{p}g"{dl}>{grey}</g><g class="{p}v"{dl}>{green}'
+                f'<circle cx="{I.p(.85, .9, 1.55)[0]:.1f}" cy="{I.p(.85, .9, 1.55)[1] - 6:.1f}" r="{6 * scale:.1f}" fill="{A1}"/>'
+                f'<path d="M{I.p(.85, .9, 1.55)[0] - 3:.1f} {I.p(.85, .9, 1.55)[1] - 6:.1f}l2 2 4-4.5" stroke="{INK}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g></g>')
+    css += (f'.{p}box{{animation:{p}box 6s linear infinite}}@keyframes {p}box{{0%{{transform:translate(0,0);opacity:0}}6%{{opacity:1}}88%{{opacity:1}}100%{{transform:translate({dx:.1f}px,{dy:.1f}px);opacity:0}}}}'
+            f'.{p}g{{animation:{p}g 6s linear infinite}}.{p}v{{animation:{p}v 6s linear infinite}}'
+            f'@keyframes {p}g{{0%,49%{{opacity:1}}51%,100%{{opacity:0}}}}@keyframes {p}v{{0%,49%{{opacity:0}}51%,100%{{opacity:1}}}}')
+    # scanner: laser curtain, front pillar, top beam (drawn over the boxes)
+    out += (f'<polygon points="{I.pts((5.42, -.3, .4), (5.42, 2.1, .4), (5.42, 2.1, 2.8), (5.42, -.3, 2.8))}" fill="{c}" class="{p}las"/>'
+            + I.line((5.42, -.3, 1.6), (5.42, 2.1, 1.6), '#ffffff', 2.2, .9, f' class="{p}scan" filter="url(#glow)"'))
+    css += (f'.{p}las{{animation:{p}las 1.2s ease-in-out infinite}}@keyframes {p}las{{0%,100%{{opacity:.1}}50%{{opacity:.28}}}}'
+            f'.{p}scan{{animation:{p}scan 1.6s ease-in-out infinite alternate}}@keyframes {p}scan{{from{{transform:translateY({18 * scale:.0f}px)}}to{{transform:translateY({-18 * scale:.0f}px)}}}}')
+    out += I.box(5.2, 2.1, .35, .45, .45, 2.5, c) + I.box(5.2, -.75, 2.85, .45, 3.3, .35, c)
+    sx, sy = I.p(5.4, -.75, 3.4)
+    out += T(sx - 10, sy - 10, 'SCAN · SIGN', 'm7', 10.5 * LBL, c, 'middle', ls=1.6)
+    # cloud at the end of the belt
+    ex, ey = I.p(11, .9, .4)
+    cx2, cy2 = ex + 34 * scale, ey - 74 * scale
+    out += (f'<g transform="translate({cx2:.1f} {cy2:.1f}) scale({scale:.2f})"><g class="{p}cl">'
+            f'<path d="M-34 14a16 16 0 0 1 4-31 22 22 0 0 1 42-6 17 17 0 0 1 22 20 13 13 0 0 1-3 17z" fill="#0a1424" stroke="{c}" stroke-width="1.8"/>'
+            f'<path d="M0 6v-14m-6 6l6-6 6 6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><animateTransform attributeName="transform" type="translate" values="0 3;0 -3;0 3" dur="1.4s" repeatCount="indefinite"/></path></g>'
+            + T(0, 34, 'PRODUCTION', 'm7', 10, A1, 'middle', ls=1.4) + '</g>')
+    css += f'.{p}cl{{animation:bob 3s ease-in-out infinite}}'
+    for j, lab in enumerate(['SAST', 'SBOM', 'SIGNED']):
+        fs_ = 9.5 * LBL
+        w_ = measure(lab, 'm7', fs_, 1.2) + 34 * LBL
+        x0, y0 = cx - 140 * scale, cy + 40 * scale + j * 22 * scale * LBL
+        out += (f'<g class="{p}ck" style="animation-delay:{j * .45:.2f}s">'
+                f'<rect x="{x0:.1f}" y="{y0 - 9 * LBL:.1f}" width="{w_:.1f}" height="{18 * LBL:.1f}" rx="{9 * LBL:.1f}" fill="{A1}" fill-opacity=".1" stroke="{A1}" stroke-opacity=".5"/>'
+                f'<circle cx="{x0 + 10 * LBL:.1f}" cy="{y0:.1f}" r="{5 * LBL:.1f}" fill="{A1}"/>'
+                f'<path d="M{x0 + 7.6 * LBL:.1f} {y0:.1f}l{1.6 * LBL:.1f} {1.6 * LBL:.1f} {3 * LBL:.1f}-{3.2 * LBL:.1f}" stroke="{INK}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>'
+                + T(x0 + 20 * LBL, y0 + cap('m7', fs_) / 2, lab, 'm7', fs_, A1, ls=1.2) + '</g>')
+    css += f'.{p}ck{{animation:{p}ck 3s ease-in-out infinite}}@keyframes {p}ck{{0%,100%{{opacity:.35}}20%,60%{{opacity:1}}}}'
     return out, css
 
 
-def mock_soc(x, y, w, h, c, p):
+def scene_shield(cx, cy, c, p, scale=1.0):
+    """A server under an energy dome; red attacks strike, ripple and die."""
     out, css = '', ''
-    rcx, rcy, R = x + 46, y + h / 2, 44
-    out += ''.join(f'<circle cx="{rcx}" cy="{rcy}" r="{r}" stroke="#fff" stroke-opacity=".12"/>' for r in (15, 30, 44))
-    a0 = math.radians(-55)
-    out += (f'<g><path d="M{rcx} {rcy}L{rcx + R * math.cos(a0):.1f} {rcy + R * math.sin(a0):.1f}A{R} {R} 0 0 1 {rcx + R} {rcy}Z" fill="{c}" opacity=".35"/>'
-            f'<path d="M{rcx} {rcy}H{rcx + R}" stroke="{c}" stroke-width="2" filter="url(#glow)"/>'
-            f'<animateTransform attributeName="transform" type="rotate" from="0 {rcx} {rcy}" to="360 {rcx} {rcy}" dur="3.2s" repeatCount="indefinite"/></g>')
-    for ang, rr in [(40, 26), (200, 36), (300, 20)]:
-        bx, by = rcx + rr * math.cos(math.radians(ang)), rcy + rr * math.sin(math.radians(ang))
-        out += (f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="3.5" fill="#fff" opacity="0"><animate attributeName="opacity" values="1;0" dur="3.2s" begin="{ang / 112.5:.2f}s" repeatCount="indefinite"/></circle>')
-    feed = [('BLOCKED', '#ff5c7a', 'SQL injection attempt'), ('ALERT', GOLD, 'Brute force on /login'), ('PATCHED', A1, 'Critical CVE fixed'),
-            ('BLOCKED', '#ff5c7a', 'Port scan from 203.0.113.7'), ('HARDENED', A2, 'SSH config · CIS L1')]
-    fx, fw = x + 106, w - 106
-    RH = 30
-    rows = ''
-    for k in range(len(feed) * 2):
-        tag, cc, msg = feed[k % len(feed)]
-        yy = y + k * RH
-        tw = measure(tag, 'm7', 9.5, 1) + 14
-        rows += (f'<rect x="{fx}" y="{yy}" width="{fw}" height="{RH - 6}" rx="7" fill="#fff" fill-opacity=".04"/>'
-                 f'<rect x="{fx + 6}" y="{yy + 5}" width="{tw:.1f}" height="14" rx="7" fill="{cc}" fill-opacity=".16"/>'
-                 + T(fx + 6 + tw / 2, yy + 15, tag, 'm7', 9.5, cc, 'middle', ls=1)
-                 + T(fx + 14 + tw, yy + 16, msg, 's4', 11.5, '#d7e1f0'))
-    out += (f'<clipPath id="{p}fc"><rect x="{fx}" y="{y}" width="{fw}" height="{h}"/></clipPath>'
-            f'<g clip-path="url(#{p}fc)"><g class="{p}feed">{rows}</g></g>')
-    css += f'.{p}feed{{animation:{p}feed 10s linear infinite}}@keyframes {p}feed{{to{{transform:translateY({-len(feed) * RH}px)}}}}'
-    return out, css
-
-
-def mock_app(x, y, w, h, c, p):
-    T_ = 7.0
-    out, css = '', ''
-    bw = w - 92
-    out += (f'<rect x="{x}" y="{y}" width="{bw}" height="{h}" rx="9" fill="#07101d" stroke="#fff" stroke-opacity=".14"/>'
-            f'<rect x="{x}" y="{y}" width="{bw}" height="16" rx="9" fill="#fff" fill-opacity=".05"/>'
-            + ''.join(f'<circle cx="{x + 10 + k * 8}" cy="{y + 8}" r="2.4" fill="{cc}"/>' for k, cc in enumerate(['#ff5f57', '#febc2e', '#28c840'])))
-    blocks = [(x + 10, y + 24, bw - 20, 10, .5), (x + 10, y + 42, (bw - 20) * .62, 16, 1), (x + 10, y + 64, (bw - 20) * .45, 8, .6)]
-    cwid = (bw - 20 - 16) / 3
-    blocks += [(x + 10 + k * (cwid + 8), y + 82, cwid, h - 92, .35) for k in range(3)]
-    for k, (bx, by, bww, bh, op) in enumerate(blocks):
-        out += f'<rect class="{p}b{k}" x="{bx:.1f}" y="{by:.1f}" width="{bww:.1f}" height="{bh:.1f}" rx="3" fill="{c if k == 1 else "#fff"}" fill-opacity="{op}"/>'
-        css += appear(f'{p}b{k}', 4 + k * 9, 92, T_, slide=5)
-    # phone
-    px = x + bw + 16
-    out += (f'<rect x="{px}" y="{y - 4}" width="76" height="{h + 8}" rx="12" fill="#07101d" stroke="{c}" stroke-opacity=".7" stroke-width="1.5"/>'
-            f'<rect x="{px + 28}" y="{y + 2}" width="20" height="4" rx="2" fill="#fff" fill-opacity=".2"/>')
+    gy = cy + 38 * scale
+    R = 150 * scale
+    out += (f'<ellipse cx="{cx}" cy="{gy:.1f}" rx="{R:.1f}" ry="{R * .42:.1f}" fill="{NAVY}" stroke="{c}" stroke-opacity=".35"/>'
+            + ''.join(f'<ellipse cx="{cx}" cy="{gy:.1f}" rx="{R * f:.1f}" ry="{R * .42 * f:.1f}" stroke="{c}" stroke-opacity=".3" stroke-dasharray="4 7" class="{p}ring" style="animation-direction:{"normal" if k else "reverse"}"/>'
+                      for k, f in enumerate((.72, .48))))
+    css += f'.{p}ring{{animation:{p}ring 6s linear infinite}}@keyframes {p}ring{{to{{stroke-dashoffset:-66}}}}'
+    I = Iso(cx, gy, 22 * scale)
+    out += I.box(-1, -1, 0, 2, 2, 2.6, mix(c, '#7c8aa8', .55)) + I.box(-.6, -.6, 2.6, 1.2, 1.2, .5, c)
     for k in range(4):
-        out += f'<rect class="{p}m{k}" x="{px + 8}" y="{y + 14 + k * 30}" width="60" height="22" rx="6" fill="{c}" fill-opacity="{.45 if k == 0 else .16}"/>'
-        css += appear(f'{p}m{k}', 40 + k * 8, 92, T_, slide=5)
-    # performance score ring
-    rx_, ry_ = x + bw - 26, y + 46
-    circ = 2 * math.pi * 15
-    out += (f'<circle cx="{rx_}" cy="{ry_}" r="15" stroke="#fff" stroke-opacity=".1" stroke-width="3.5"/>'
-            f'<circle class="{p}ring" cx="{rx_}" cy="{ry_}" r="15" stroke="{A1}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="{circ:.1f}" transform="rotate(-90 {rx_} {ry_})"/>'
-            + T(rx_, ry_ + 3.5, '100', 'm7', 9.5, A1, 'middle'))
-    css += (f'.{p}ring{{animation:{p}ring {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}'
-            f'@keyframes {p}ring{{0%,40%{{stroke-dashoffset:{circ:.1f}}}70%,96%{{stroke-dashoffset:0}}100%{{stroke-dashoffset:0;opacity:0}}}}')
+        out += I.line((1, -.7, .5 + k * .5), (1, .6, .5 + k * .5), '#ffffff', 1.6, .8, f' class="{p}led" style="animation-delay:{-k * .3:.1f}s"')
+    css += f'.{p}led{{animation:{p}led 1.4s steps(2) infinite}}@keyframes {p}led{{50%{{stroke-opacity:.15}}}}'
+    lx, ly = I.p(0, 0, 3.4)
+    out += (f'<g class="{p}lock"><rect x="{lx - 9 * scale:.1f}" y="{ly - 22 * scale:.1f}" width="{18 * scale:.1f}" height="{14 * scale:.1f}" rx="3" fill="{c}"/>'
+            f'<path d="M{lx - 5 * scale:.1f} {ly - 22 * scale:.1f}v-5a5 5 0 0 1 {10 * scale:.1f} 0v5" stroke="{c}" stroke-width="2.2"/></g>')
+    css += f'.{p}lock{{animation:bob 2.6s ease-in-out infinite}}'
+    # dome
+    DR = 118 * scale
+    dtop = gy - DR * 1.02
+    dome = f'M{cx - DR:.1f},{gy:.1f} A{DR:.1f},{DR * 1.02:.1f} 0 0 1 {cx + DR:.1f},{gy:.1f} A{DR:.1f},{DR * .42:.1f} 0 0 1 {cx - DR:.1f},{gy:.1f}Z'
+    out += (f'<radialGradient id="{p}dg" cx=".5" cy=".9" r=".8"><stop offset="0" stop-color="{c}" stop-opacity="0"/><stop offset=".8" stop-color="{c}" stop-opacity=".16"/>'
+            f'<stop offset="1" stop-color="{c}" stop-opacity=".45"/></radialGradient>'
+            f'<pattern id="{p}hex" width="{18 * scale:.1f}" height="{31 * scale:.1f}" patternUnits="userSpaceOnUse">'
+            f'<path d="M{9 * scale:.1f} 0l{9 * scale:.1f} {5 * scale:.1f}v{10.5 * scale:.1f}l-{9 * scale:.1f} {5 * scale:.1f}-{9 * scale:.1f}-{5 * scale:.1f}v-{10.5 * scale:.1f}z" stroke="{c}" stroke-opacity=".22" stroke-width=".8"/></pattern>'
+            f'<clipPath id="{p}dc"><path d="{dome}"/></clipPath>'
+            f'<path d="{dome}" fill="url(#{p}dg)" class="{p}dome"/><rect x="{cx - DR:.1f}" y="{dtop:.1f}" width="{2 * DR:.1f}" height="{DR * 1.5:.1f}" fill="url(#{p}hex)" clip-path="url(#{p}dc)"/>'
+            f'<path d="{dome}" stroke="{c}" stroke-opacity=".75" stroke-width="1.6"/>')
+    css += f'.{p}dome{{animation:{p}dome 3s ease-in-out infinite}}@keyframes {p}dome{{50%{{opacity:.6}}}}'
+    # attacks
+    for k, (sx, sy, ang) in enumerate([(-1, -1, 215), (1, -1, 320), (-1, -.4, 190)]):
+        ax = cx + math.cos(math.radians(ang)) * DR
+        ay = gy + math.sin(math.radians(ang)) * DR * 1.02
+        fx, fy = cx + sx * 168 * scale, ay - 80 * scale + (k * 18)
+        path = f'M{fx:.1f},{fy:.1f} L{ax:.1f},{ay:.1f}'
+        beg = k * 1.3
+        out += (f'<g opacity="0"><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.05;.3;.33;1" dur="3.9s" begin="{beg}s" repeatCount="indefinite"/>'
+                f'<line x1="{fx:.1f}" y1="{fy:.1f}" x2="{ax:.1f}" y2="{ay:.1f}" stroke="#ff3b5c" stroke-opacity=".25" stroke-width="1.2" stroke-dasharray="3 5"/>'
+                f'<circle r="{4.5 * scale:.1f}" fill="#ff3b5c" filter="url(#glow)"><animateMotion path="{path}" keyPoints="0;1;1" keyTimes="0;.32;1" dur="3.9s" begin="{beg}s" repeatCount="indefinite"/></circle></g>'
+                f'<circle cx="{ax:.1f}" cy="{ay:.1f}" r="4" stroke="#ff7a90" stroke-width="2" opacity="0">'
+                f'<animate attributeName="r" values="4;4;{26 * scale:.0f};{26 * scale:.0f}" keyTimes="0;.32;.55;1" dur="3.9s" begin="{beg}s" repeatCount="indefinite"/>'
+                f'<animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.31;.33;.55;1" dur="3.9s" begin="{beg}s" repeatCount="indefinite"/></circle>')
+    out += T(cx, dtop - 14 * scale, 'ATTACKS BLOCKED · 24/7', 'm7', 10.5 * LBL, '#ff8aa0', 'middle', ls=1.6)
     return out, css
 
 
-def mock_mesh(x, y, w, h, c, p):
+def scene_stack(cx, cy, c, p, scale=1.0, label_side='right'):
+    """Exploded view of an app: frontend, API and data layers breathe apart and back; a phone syncs in front."""
+    I = Iso(cx - 85 * scale, cy, 25 * scale)
     out, css = '', ''
-    gx, gy = x + 46, y + h / 2
-    svcs = ['auth', 'users', 'orders', 'payments']
-    sx = x + w - 96
-    gap = (h - 8) / (len(svcs) - 1)
-    for k, s in enumerate(svcs):
-        sy = y + 4 + k * gap
-        path = f'M{gx + 30},{gy} C{gx + 90},{gy} {sx - 60},{sy} {sx},{sy}'
-        out += (f'<path d="{path}" stroke="#fff" stroke-opacity=".12" stroke-width="1.5"/>'
-                f'<circle r="3.5" fill="#fff" filter="url(#glow)"><animateMotion path="{path}" dur="1.8s" begin="-{k * .45:.2f}s" repeatCount="indefinite"/></circle>'
-                f'<rect x="{sx}" y="{sy - 12}" width="96" height="24" rx="12" fill="#07101d" stroke="{c}" stroke-opacity=".6"/>'
-                f'<circle cx="{sx + 13}" cy="{sy}" r="3.5" fill="{c}"><animate attributeName="opacity" values="1;.25;1" dur="1.8s" begin="-{k * .45:.2f}s" repeatCount="indefinite"/></circle>'
-                + T(sx + 24, sy + 4, s, 'm7', 11, '#dfe9f7'))
-    out += (f'<rect x="{gx - 34}" y="{gy - 26}" width="68" height="52" rx="12" fill="{c}" fill-opacity=".16" stroke="{c}" stroke-opacity=".8"/>'
-            + T(gx, gy - 2, 'API', 's6', 14, TXT, 'middle') + T(gx, gy + 14, 'gateway', 'm7', 9.5, BODY, 'middle')
-            + f'<circle cx="{gx}" cy="{gy}" r="34" stroke="{c}" stroke-width="1.5" opacity="0"><animate attributeName="r" values="30;46" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".6;0" dur="1.8s" repeatCount="indefinite"/></circle>')
-    out += T(gx, y + h + 2, 'p95 · 12ms', 'm7', 10, A1, 'middle', ls=1.2)
+    layers = [(0, 'DATA · POSTGRES', mix(c, A3, .3)), (2.15, 'API · NESTJS', c), (4.3, 'FRONTEND · NEXT.JS', mix(c, '#ffffff', .1))]
+    groups = []
+    for k, (z, lab, col) in enumerate(layers):
+        g = I.box(0, 0, z, 6.2, 4.4, .24, col, top=mix(col, NAVY, .55))
+        if k == 0:  # database cylinders
+            for j, (x, y) in enumerate([(1.4, 1.5), (3.1, 2.6), (4.8, 1.5)]):
+                bx, by = I.p(x, y, z + .24)
+                rw, rh, hh = 17 * scale, 8 * scale, 26 * scale
+                g += (f'<path d="M{bx - rw:.1f} {by:.1f}v{-hh:.1f}a{rw:.1f} {rh:.1f} 0 0 1 {2 * rw:.1f} 0v{hh:.1f}a{rw:.1f} {rh:.1f} 0 0 1 {-2 * rw:.1f} 0z" fill="{mix(col, NAVY, .35)}" stroke="{mix(col, "#ffffff", .4)}" stroke-opacity=".6"/>'
+                      f'<ellipse cx="{bx:.1f}" cy="{by - hh:.1f}" rx="{rw:.1f}" ry="{rh:.1f}" fill="{mix(col, "#ffffff", .2)}" class="{p}db" style="animation-delay:{-j * .5:.1f}s"/>')
+        elif k == 1:  # API: lines of code
+            for j, (L, cc) in enumerate([(4.2, '#ffffff'), (3.0, A2), (4.6, GOLD), (2.4, '#ffffff'), (3.6, A1)]):
+                g += I.box(.5 + (j % 2) * .5, .45 + j * .75, z + .24, L, .26, .06, cc, op=.85)
+        else:  # frontend: header, cards, button
+            g += I.box(.45, .4, z + .24, 5.3, .6, .08, '#ffffff', op=.9)
+            for j in range(3):
+                g += I.box(.45 + j * 1.8, 1.35, z + .24, 1.55, 1.7, .16, mix(c, '#ffffff', .35), op=.95)
+            g += I.box(.45, 3.4, z + .24, 2.2, .6, .1, A1)
+        groups.append(g)
+        # label + leader line
+        lx, ly = I.p(0, 4.4, z + .12) if label_side == 'left' else I.p(6.2, 0, z + .12)
+        tx = lx - 26 * scale if label_side == 'left' else lx + 26 * scale
+        groups[-1] += (f'<line x1="{lx:.1f}" y1="{ly:.1f}" x2="{tx:.1f}" y2="{ly:.1f}" stroke="{col}" stroke-opacity=".6"/>'
+                       f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="3" fill="{col}"/>'
+                       + T(tx - 6 if label_side == 'left' else tx + 6, ly + 4, lab, 'm7', 11 * LBL, col, 'end' if label_side == 'left' else 'start', ls=1.4))
+    css += f'.{p}db{{animation:pulse 1.8s ease-in-out infinite}}'
+    for k, g in enumerate(groups):
+        out += f'<g class="{p}L{k}">{g}</g>'
+    css += (f'.{p}L1{{animation:{p}L1 4s ease-in-out infinite}}@keyframes {p}L1{{50%{{transform:translateY({-8 * scale:.1f}px)}}}}'
+            f'.{p}L2{{animation:{p}L2 4s ease-in-out infinite}}@keyframes {p}L2{{50%{{transform:translateY({-18 * scale:.1f}px)}}}}')
+    # data rising through the stack
+    bx, by = I.p(3.1, 2.2, .3)
+    tx_, ty_ = I.p(3.1, 2.2, 4.6)
+    for k in range(3):
+        out += (f'<circle r="{3.8 * scale:.1f}" fill="{["#ffffff", A2, A1][k]}" filter="url(#glow)" opacity="0">'
+                f'<animateMotion path="M{bx:.1f},{by:.1f} L{tx_:.1f},{ty_:.1f}" dur="2.4s" begin="-{k * .8:.1f}s" repeatCount="indefinite"/>'
+                f'<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="2.4s" begin="-{k * .8:.1f}s" repeatCount="indefinite"/></circle>')
+    # phone, standing front-left, synced to the API layer
+    X0, Y0 = -2.3, 5.4
+    a_, b_ = I.p(X0 + 2.3, Y0 + .26, 3.2), I.p(0, 4.4, 2.3)
+    out += (f'<path d="M{a_[0]:.1f},{a_[1]:.1f} Q{(a_[0] + b_[0]) / 2:.1f},{min(a_[1], b_[1]) - 30 * scale:.1f} {b_[0]:.1f},{b_[1]:.1f}" stroke="{A2}" stroke-width="1.6" '
+            f'stroke-dasharray="3 6" class="{p}sync"/>')
+    css += f'.{p}sync{{animation:{p}sync .9s linear infinite}}@keyframes {p}sync{{to{{stroke-dashoffset:-9}}}}'
+    ph = I.box(X0, Y0, 0, 2.3, .26, 4.6, '#0a1424', edge=c)
+    for j in range(4):
+        z1 = 3.8 - j * .95
+        ph += (f'<polygon points="{I.pts((X0 + .25, Y0 + .26, z1), (X0 + 2.05, Y0 + .26, z1), (X0 + 2.05, Y0 + .26, z1 - .7), (X0 + .25, Y0 + .26, z1 - .7))}" '
+               f'fill="{c if j == 0 else mix(c, NAVY, .55)}" class="{p}ph" style="animation-delay:{j * .35:.2f}s"/>')
+    px_, py_ = I.p(X0, Y0 + .26, 4.6)
+    ph += T(px_ - 2, py_ - 26 * scale, 'REACT NATIVE', 'm7', 10.5 * LBL, A2, ls=1.4)
+    out += f'<g class="{p}phone">{ph}</g>'
+    css += (f'.{p}ph{{animation:{p}ph 3.2s ease-in-out infinite}}@keyframes {p}ph{{0%,100%{{opacity:.35}}30%{{opacity:1}}}}'
+            f'.{p}phone{{animation:bob 4.5s ease-in-out infinite}}')
     return out, css
 
 
-def mock_chain(x, y, w, h, c, p):
-    T_ = 6.0
+def scene_city(cx, cy, c, p, scale=1.0):
+    """An isometric city of services around a gateway tower; packets travel the roads."""
+    I = Iso(cx, cy - 51 * scale, 21 * scale)
     out, css = '', ''
-    bw, bh = 82, 74
-    gap = (w - 4 * bw) / 3
-    hashes = ['0x7f3a…c1', '0x91be…44', '0x2d07…9a', '0xa8f1…3e']
-    for k in range(4):
-        bx = x + k * (bw + gap)
-        by = y + (h - bh) / 2
-        last = k == 3
-        grp = (f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw}" height="{bh}" rx="10" fill="#07101d" stroke="{c}" stroke-opacity="{1 if last else .55}"/>'
-               + T(bx + 10, by + 20, f'#{1040 + k}', 's6', 13, TXT) + T(bx + 10, by + 38, hashes[k], 'm4', 9.5, BODY)
-               + f'<rect x="{bx + 10:.1f}" y="{by + 50}" width="{bw - 20}" height="5" rx="2.5" fill="#fff" fill-opacity=".08"/>')
-        if last:
-            grp += (f'<rect class="{p}mine" x="{bx + 10:.1f}" y="{by + 50}" width="{bw - 20}" height="5" rx="2.5" fill="{c}"/>'
-                    f'<g class="{p}ok"><circle cx="{bx + bw - 12:.1f}" cy="{by + 14}" r="7" fill="{A1}"/><path d="M{bx + bw - 15:.1f} {by + 14}l2 2 4-4.5" stroke="{INK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>')
-            out += f'<g class="{p}nb">{grp}</g>'
-            css += (f'.{p}nb{{animation:{p}nb {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}@keyframes {p}nb{{0%{{transform:translateX(40px);opacity:0}}12%,94%{{transform:translateX(0);opacity:1}}100%{{opacity:0}}}}'
-                    f'.{p}mine{{transform-box:fill-box;transform-origin:left;animation:{p}mine {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}@keyframes {p}mine{{0%,12%{{transform:scaleX(0)}}60%,100%{{transform:scaleX(1)}}}}'
-                    f'.{p}ok{{animation:{p}ok {T_}s infinite;animation-delay:-{.8 * T_:.2f}s}}@keyframes {p}ok{{0%,60%{{opacity:0}}64%,94%{{opacity:1}}100%{{opacity:0}}}}')
-        else:
-            out += grp + f'<rect x="{bx + 10:.1f}" y="{by + 50}" width="{bw - 20}" height="5" rx="2.5" fill="{c}" fill-opacity=".8"/>'
-        if k < 3:
-            lx = bx + bw
-            out += (f'<line x1="{lx + 3:.1f}" y1="{by + bh / 2}" x2="{lx + gap - 3:.1f}" y2="{by + bh / 2}" stroke="{c}" stroke-width="2" stroke-dasharray="4 4">'
-                    f'<animate attributeName="stroke-dashoffset" values="16;0" dur=".8s" repeatCount="indefinite"/></line>')
-    out += T(x, y + h + 2, 'MINING BLOCK #1043 · VERIFIED ON-CHAIN', 'm7', 9.5, MUTED, ls=1.2)
+    random.seed(4)
+    out += I.box(-.4, -.4, 0, 7.6, 7.6, .2, NAVY, edge=c)
+    roads = [1.55, 3.6, 5.65]
+    for r in roads:
+        out += I.line((r, -.3, .21), (r, 7.1, .21), c, 1.4, .35, ' stroke-dasharray="5 6"') + I.line((-.3, r, .21), (7.1, r, .21), c, 1.4, .35, ' stroke-dasharray="5 6"')
+    cells = [0, 2.05, 4.1, 6.15]
+    blocks = []
+    for gi, x in enumerate(cells[:-1] + [6.15]):
+        for gj, y in enumerate(cells):
+            if x > 6.2:
+                continue
+            tower = (gi, gj) == (1, 1)
+            h = 3.4 if tower else random.choice([.8, 1.1, 1.4, 1.8, 2.2])
+            col = c if tower else random.choice([mix(c, '#7c8aa8', .55), mix(c, NAVY, .25), mix(A3, '#7c8aa8', .5)])
+            blocks.append((x + y, x, y, h, col, tower))
+    for _, x, y, h, col, tower in sorted(blocks):
+        out += I.box(x, y, .2, 1.05, 1.05, h, col)
+        for k in range(int(h / .45)):
+            z = .45 + k * .42
+            out += I.line((x + 1.05, y + .2, z), (x + 1.05, y + .8, z), '#ffffff', 1.4, .75, f' class="{p}win" style="animation-delay:{-random.uniform(0, 2):.1f}s"')
+        if tower:
+            tx, ty = I.p(x + .52, y + .52, h + .2)
+            out += (f'<circle cx="{tx:.1f}" cy="{ty:.1f}" r="{9 * scale:.1f}" fill="{c}" class="{p}bea"/>'
+                    + T(tx, ty - 16 * scale, 'GATEWAY', 'm7', 10.5 * LBL, c, 'middle', ls=1.6))
+    css += (f'.{p}win{{animation:{p}win 2.2s steps(2) infinite}}@keyframes {p}win{{50%{{stroke-opacity:.12}}}}'
+            f'.{p}bea{{transform-box:fill-box;transform-origin:center;animation:{p}bea 1.6s ease-in-out infinite}}@keyframes {p}bea{{50%{{transform:scale(1.6);opacity:.4}}}}')
+    # packets on the roads
+    for k, (a, b) in enumerate([((1.55, -.3), (1.55, 7.1)), ((-.3, 3.6), (7.1, 3.6)), ((5.65, 7.1), (5.65, -.3)), ((7.1, 1.55), (-.3, 1.55))]):
+        (x1, y1), (x2, y2) = I.p(a[0], a[1], .3), I.p(b[0], b[1], .3)
+        out += (f'<circle r="{4 * scale:.1f}" fill="{["#ffffff", A2, GOLD, A1][k]}" filter="url(#glow)">'
+                f'<animateMotion path="M{x1:.1f},{y1:.1f} L{x2:.1f},{y2:.1f}" dur="{3 + k * .4:.1f}s" begin="-{k * .7:.1f}s" repeatCount="indefinite"/></circle>')
+    return out, css
+
+
+def scene_chain(cx, cy, c, p, scale=1.0):
+    """3D blocks linked in a chain; a freshly mined block drops in, lands and links."""
+    I = Iso(cx - 71 * scale, cy - 22 * scale, 21 * scale)
+    out, css = '', ''
+    xs = [0, 2.6, 5.2, 7.8]
+    for k, x in enumerate(xs[:3]):
+        out += I.box(x, 0, 0, 1.7, 1.7, 1.7, c)
+        for j in (1, 2):
+            out += I.line((x + j * .57, 0, 1.7), (x + j * .57, 1.7, 1.7), '#ffffff', .8, .3) + I.line((x, j * .57, 1.7), (x + 1.7, j * .57, 1.7), '#ffffff', .8, .3)
+        hx, hy = I.p(x + .85, .85, 1.7)
+        out += T(hx, hy - 30 * scale, f'#{1040 + k}', 's6', 12 * LBL, TXT, 'middle') + T(hx, hy - 16 * scale, ['0x7f3a…', '0x91be…', '0x2d07…'][k], 'm4', 9.5 * LBL, BODY, 'middle')
+        out += I.box(x + 1.7, .6, .6, .9, .5, .5, mix(c, '#ffffff', .25))
+    # the new block drops in
+    nb = I.box(xs[3], 0, 0, 1.7, 1.7, 1.7, mix(c, '#ffffff', .18))
+    hx, hy = I.p(xs[3] + .85, .85, 1.7)
+    nb += (T(hx, hy - 30 * scale, '#1043', 's6', 12 * LBL, A1, 'middle')
+           + f'<circle cx="{hx + 26 * scale:.1f}" cy="{hy - 34 * scale:.1f}" r="{7 * scale:.1f}" fill="{A1}"/>'
+           + f'<path d="M{hx + 23 * scale:.1f} {hy - 34 * scale:.1f}l2 2 4-4.5" stroke="{INK}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>')
+    out += f'<g class="{p}drop">{nb}</g>'
+    css += (f'.{p}drop{{animation:{p}drop 4.5s cubic-bezier(.3,1.4,.5,1) infinite;animation-delay:-3s}}'
+            f'@keyframes {p}drop{{0%{{transform:translateY({-90 * scale:.0f}px);opacity:0}}12%{{opacity:1}}30%,92%{{transform:translateY(0);opacity:1}}100%{{transform:translateY(0);opacity:0}}}}')
+    # a smart contract panel deploying into the new block
+    x0, y0, pw, phh = cx - 150 * scale, cy + 22 * scale, 104 * scale, 64 * scale
+    nx, ny = I.p(xs[3], 1.7, .85)
+    out += (f'<path d="M{x0 + pw:.1f},{y0 + phh / 2:.1f} C{x0 + pw + 40 * scale:.1f},{y0 + phh / 2:.1f} {nx - 40 * scale:.1f},{ny + 20 * scale:.1f} {nx:.1f},{ny:.1f}" '
+            f'stroke="{A1}" stroke-width="1.6" stroke-dasharray="3 6" class="{p}dep"/>'
+            f'<g class="{p}sol"><rect x="{x0:.1f}" y="{y0:.1f}" width="{pw:.1f}" height="{phh:.1f}" rx="{8 * scale:.1f}" fill="#0a1424" fill-opacity=".92" stroke="{c}" stroke-opacity=".7"/>'
+            + T(x0 + 9 * scale, y0 + 15 * scale, 'Token.sol', 'm7', 9 * LBL, c, ls=.6)
+            + ''.join(f'<rect x="{x0 + (9 + ind) * scale:.1f}" y="{y0 + (25 + j * 10) * scale:.1f}" width="{L * scale:.1f}" height="{4 * scale:.1f}" rx="{2 * scale:.1f}" fill="{cc}" class="{p}code" style="animation-delay:{j * .35:.2f}s"/>'
+                      for j, (ind, L, cc) in enumerate([(0, 62, c), (8, 50, A2), (8, 58, A1), (0, 14, c)]))
+            + '</g>')
+    css += (f'.{p}dep{{animation:{p}dep 1s linear infinite}}@keyframes {p}dep{{to{{stroke-dashoffset:-9}}}}'
+            f'.{p}code{{animation:{p}code 4.5s ease-in-out infinite}}@keyframes {p}code{{0%,100%{{opacity:.35}}25%,70%{{opacity:1}}}}'
+            f'.{p}sol{{animation:bob 4s ease-in-out infinite}}')
+    # light running along the chain
+    pts = [I.p(x + .85, .85, .85) for x in xs]
+    path = 'M' + ' L'.join(f'{a:.1f},{b:.1f}' for a, b in pts)
+    out += f'<circle r="{5 * scale:.1f}" fill="#fff" filter="url(#glow)"><animateMotion path="{path}" dur="3s" repeatCount="indefinite"/></circle>'
     return out, css
 
 
 DOMAINS = [
-    ('dom-ai', 'AI · AUTOMATION', 'AI Engineering & Automation', 'LLM apps, agentic workflows and RAG pipelines that do real work — not demos.',
-     'LANGCHAIN · LANGGRAPH · RAG · N8N', 'emerald', (mock_chat, 'agent.chat'), playlist('PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t')),
-    ('dom-devsecops', 'DEVSECOPS · CLOUD', 'DevSecOps & Cloud', 'Zero-Trust pipelines on AWS, Azure & GCP — every deploy built, scanned and signed.',
-     'KUBERNETES · TERRAFORM · VAULT · TRIVY', 'cyan', (mock_pipeline, 'pipeline.yml'), playlist('PL5OhSdfH4uDuu68QysMwmjyByrfCLpMqR')),
-    ('dom-security', 'OFFENSIVE SECURITY', 'Cyber Security', 'Attack it before attackers do — audits, vulnerability management, SOC and hardening.',
-     'BURP SUITE · METASPLOIT · WAZUH · SPLUNK', 'rose', (mock_soc, 'soc.monitor'), playlist('PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY')),
-    ('dom-fullstack', 'WEB · MOBILE', 'Full-Stack & Mobile', 'High-throughput web and cross-platform apps with Next.js, NestJS and React Native.',
-     'NEXT.JS · NESTJS · REACT NATIVE', 'blue', (mock_app, 'app.preview'), playlist('PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos')),
-    ('dom-microservices', 'BACKEND · SCALE', 'Microservices & APIs', 'Event-driven services behind one gateway — built to stay fast under real traffic.',
-     'MICROSERVICES · GRAPHQL · REDIS · DOCKER', 'amber', (mock_mesh, 'gateway.mesh'), playlist('PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8')),
-    ('dom-blockchain', 'WEB3', 'Blockchain Engineering', 'Solidity smart contracts and decentralized systems, verified on-chain.',
-     'SOLIDITY · WEB3 · EVM · ETHEREUM', 'violet', (mock_chain, 'ledger.chain'), playlist('PL5OhSdfH4uDvKfoYd1GRf5KCu7kvgYSw_')),
+    ('dom-ai', 'wide', 'AI ENGINEERING & AUTOMATION', 'AI Engineering & Automation', 'Agentic workflows, RAG pipelines and LLM apps that do real work — wired into your data with LangChain, LangGraph, FastAPI and n8n.',
+     [('LangChain', 'langchain'), ('OpenAI', 'openai'), ('n8n', 'n8n'), ('FastAPI', 'fastapi'), ('Python', 'python')], 'emerald', scene_ai,
+     playlist('PL5OhSdfH4uDtyUmg0r-F5UeQ9sineyE9t')),
+    ('dom-devsecops', 'tile', 'DEVSECOPS & CLOUD', 'DevSecOps & Cloud', 'Every container built, scanned and signed before it ships.',
+     [('Kubernetes', 'kubernetes'), ('Terraform', 'terraform'), ('Docker', 'docker'), ('GitHub Actions', 'githubactions'), ('Google Cloud', 'googlecloud')], 'cyan', scene_pipeline,
+     playlist('PL5OhSdfH4uDuu68QysMwmjyByrfCLpMqR')),
+    ('dom-security', 'tile', 'CYBER SECURITY', 'Cyber Security', 'Attack it before attackers do, then harden it — pentesting, SOC and threat hunting.',
+     [('Kali Linux', 'kalilinux'), ('Burp Suite', 'burpsuite'), ('Metasploit', 'metasploit'), ('Wireshark', 'wireshark'), ('Linux', 'linux')], 'rose', scene_shield,
+     playlist('PL5OhSdfH4uDuCcQ-NZ4lYa3S07FQTFtrY')),
+    ('dom-fullstack', 'wide', 'FULL-STACK & MOBILE', 'Full-Stack & Mobile', 'Every layer of a product, engineered together — from pixel-perfect frontends to the APIs and databases underneath, on web and mobile.',
+     [('Next.js', 'nextdotjs'), ('React', 'react'), ('NestJS', 'nestjs'), ('PostgreSQL', 'postgresql'), ('Expo', 'expo')], 'blue', scene_stack,
+     playlist('PL5OhSdfH4uDu6YJcHhmQLkwx4hPWyppos')),
+    ('dom-microservices', 'tile', 'MICROSERVICES & APIS', 'Microservices & APIs', 'Event-driven services behind one gateway, fast under load.',
+     [('NestJS', 'nestjs'), ('GraphQL', 'graphql'), ('Redis', 'redis'), ('Docker', 'docker'), ('Nginx', 'nginx')], 'amber', scene_city,
+     playlist('PL5OhSdfH4uDuhmyVVCziEDINTg8BRgRS8')),
+    ('dom-blockchain', 'tile', 'BLOCKCHAIN · WEB3', 'Blockchain Engineering', 'Smart contracts and decentralized systems, verified on-chain.',
+     [('Solidity', 'solidity'), ('Ethereum', 'ethereum'), ('TypeScript', 'typescript'), ('Node.js', 'nodedotjs'), ('React', 'react')], 'violet', scene_chain,
+     playlist('PL5OhSdfH4uDvKfoYd1GRf5KCu7kvgYSw_')),
 ]
 TW = 400  # tile width: 2-up on laptops, 1-up on phones
 
 
-def domain_tile(i, dom, h=None):
-    key, cat, title, desc, tags, hue, (mock, fname), _ = dom
+def logo_badges(x, y, logos, size=40, gap=10, labels=False, maxw=None, fs=14):
+    """Real brand logos in glass badges (optionally with names). Wraps to new rows inside maxw. Returns (svg, height)."""
+    out, cx, cy = '', x, y
+    for name, slug in logos:
+        d, col = icon(slug)
+        if col and sum(a * b for a, b in zip(_rgb(col), (.2126, .7152, .0722))) < 125:
+            col = mix(col, '#ffffff', .6)
+        thick = f' stroke="{col}" stroke-width=".7"' if slug == 'kalilinux' else ''  # hairline logo: give it weight
+        w = (measure(name, 's6', fs) + size * .5 + 34) if labels else size
+        if maxw and cx > x and cx + w > x + maxw:
+            cx, cy = x, cy + size + gap
+        if labels:
+            out += (f'<rect x="{cx:.1f}" y="{cy}" width="{w:.1f}" height="{size}" rx="{size / 2}" fill="#fff" fill-opacity=".05" stroke="#fff" stroke-opacity=".14"/>'
+                    + (f'<path transform="translate({cx + 14:.1f} {cy + size * .25:.1f}) scale({size * .5 / 24:.3f})" d="{d}" fill="{col}"/>' if d else '')
+                    + T(cx + 22 + size * .5, cy + size / 2 + cap('s6', fs) / 2, name, 's6', fs, TXT))
+        else:
+            out += (f'<rect x="{cx:.1f}" y="{cy}" width="{size}" height="{size}" rx="{size * .28:.1f}" fill="#fff" fill-opacity=".05" stroke="#fff" stroke-opacity=".14"/>'
+                    + (f'<path transform="translate({cx + size * .22:.1f} {cy + size * .22:.1f}) scale({size * .56 / 24:.3f})" d="{d}" fill="{col}"{thick}/>' if d else ''))
+        cx += w + gap
+    return out, cy - y + size
+
+
+def roadmap_btn(x, y, c, p, size=15, h=44):
+    label = 'Watch the roadmap'
+    w = measure(label, 's6', size) + 70
+    return (f'<clipPath id="{p}bc"><rect x="{x}" y="{y}" width="{w:.1f}" height="{h}" rx="{h / 2}"/></clipPath>'
+            f'<rect x="{x}" y="{y}" width="{w:.1f}" height="{h}" rx="{h / 2}" fill="{c}"/>'
+            f'<path d="M{x + 20} {y + h / 2 - 7}v14l11-7z" fill="{INK}"/>'
+            + T(x + 40, y + h / 2 + cap('s6', size) / 2, label, 's6', size, INK)
+            + f'<g clip-path="url(#{p}bc)"><g transform="rotate(20 {x + w / 2:.0f} {y + h / 2:.0f})"><rect class="{p}bs" x="{x - 100}" y="{y - 50}" width="60" height="{h + 100}" fill="url(#sheen)"/></g></g>'), \
+        f'.{p}bs{{animation:{p}bs 4.5s ease-in-out infinite}}@keyframes {p}bs{{0%{{transform:translateX(0)}}40%,100%{{transform:translateX({w + 200:.0f}px)}}}}'
+
+
+# per scene: (live status chip, scale on a wide desktop card, on a phone card, on a 400px tile)
+SCENE_FIT = {
+    'scene_ai': ('agents online · 24/7', 1.14, 1.14, .9),
+    'scene_pipeline': ('build #2,481 · passing', 1.4, 1.5, 1.22),
+    'scene_shield': ('0 breaches · hardened', 1.3, 1.4, 1.08),
+    'scene_stack': ('web + mobile · in sync', 1.14, 1.15, .9),
+    'scene_city': ('p99 · 42ms', 1.25, 1.3, 1.06),
+    'scene_chain': ('block #1043 · confirmed', 1.45, 1.5, 1.28),
+}
+
+
+def domain_card(i, dom, mob=False, h=None):
+    key, layout, kicker, title, desc, logos, hue, scene, _ = dom
     c = HUES[hue]
-    MX, MY, MW, MH = 12, 12, TW - 24, 196
-    d_lines = wrap(desc, 's4', 15.5, TW - 44)
-    hh = h or int(MY + MH + 70 + len(d_lines) * 23 + 92)
     p = f'd{i}'
-    inner = (f'<ellipse class="tb" cx="{TW * .6:.0f}" cy="{MY + 40}" rx="{TW * .55:.0f}" ry="150" fill="url(#h_{hue})" opacity=".3"/>'
-             f'<rect x="{MX}" y="{MY}" width="{MW}" height="{MH}" rx="14" fill="#07101d" fill-opacity=".86"/>'
-             f'<rect x="{MX + .5}" y="{MY + .5}" width="{MW - 1}" height="{MH - 1}" rx="14" stroke="#fff" stroke-opacity=".12"/>'
-             f'<rect x="{MX}" y="{MY}" width="{MW}" height="26" rx="14" fill="#fff" fill-opacity=".03"/>'
-             + ''.join(f'<circle cx="{MX + 16 + k * 12}" cy="{MY + 13}" r="3.6" fill="{cc}" fill-opacity=".85"/>' for k, cc in enumerate(['#ff5f57', '#febc2e', '#28c840']))
-             + T(MX + MW / 2, MY + 17, fname, 'm4', 11, MUTED, 'middle')
-             + f'<circle cx="{MX + MW - 18}" cy="{MY + 13}" r="3.5" fill="{c}" class="pulse"/>')
-    m, mcss = mock(MX + 20, MY + 44, MW - 40, MH - 64, c, p)
-    inner += m
-    ty = MY + MH + 34
-    inner += T(22, ty, cat, 'm7', 11, c, ls=2)
-    inner += T(TW - 20, ty + 4, f'0{i + 1}', 'i4', 40, '#fff', 'end', extra=' fill-opacity=".16"')
-    ty += 34
-    inner += T(22, ty, title, 's6', 23, TXT, ls=-.4)
-    fit(title, 's6', 23, -.4, TW - 80, 'domain title')
-    dy = ty + 6
-    for ln in d_lines:
-        dy += 23
-        inner += T(22, dy, ln, 's4', 15.5, BODY)
-    inner += T(22, hh - 50, tags, 'm7', 10.5, MUTED, ls=1.4)
-    fit(tags, 'm7', 10.5, 1.4, TW - 44, 'domain tags')
-    inner += (T(22, hh - 20, 'Watch the roadmap', 's6', 14.5, c)
-              + f'<g class="nudge"><path d="M{22 + measure("Watch the roadmap", "s6", 14.5) + 10:.1f} {hh - 25}h12m-4.5-4.5l4.5 4.5-4.5 4.5" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>')
-    css = mcss + '.tb{animation:tb 9s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}@keyframes tb{to{transform:translate(-40px,14px) scale(1.15)}}'
-    pdefs, body, pcss = panel(TW, hh, inner, [], rx=20, grid_at=(TW * .7, 60), fill=SURF, comet=(c, 8 + i * .7))
-    return doc(TW, hh, body, css + pcss, pdefs), hh
+    num = f'0{i + 1}'
+    chip, s_wide, s_mob, s_tile = SCENE_FIT[scene.__name__]
+    global LBL
+    LBL = 1.0 if layout == 'tile' else (1.45 if mob else 1.25)
+    css = ''
+    if layout == 'wide' and not mob:
+        W, H = 1200, 520
+        left_art = i % 2 == 0
+        AX = 315 if left_art else 885
+        TX = 640 if left_art else 70
+        TWD = 500
+        art, acss = scene(AX, H / 2 + 6, c, p, scale=s_wide)
+        inner = (f'<ellipse class="{p}gl" cx="{AX}" cy="{H / 2}" rx="340" ry="230" fill="url(#h_{hue})" opacity=".28"/>' + art
+                 + status(AX - 255, 44, chip, 13, anchor='start', dot=c))
+        t, y = '', 0
+        t += T(TX, y, f'{num} · {kicker}', 'm7', 15, c, ls=2.6)
+        y += 10
+        for ln in wrap(title, 's6', 52, TWD - 20):
+            y += 56
+            t += T(TX - 3, y, ln, 's6', 52, TXT, ls=-1.6)
+        y += 14
+        for ln in wrap(desc, 's4', 21, TWD):
+            y += 33
+            t += T(TX, y, ln, 's4', 21, BODY)
+        y += 30
+        lb, lh = logo_badges(TX, y, logos, 44, 10, labels=True, maxw=TWD, fs=16)
+        t += lb
+        y += lh + 30
+        b, bcss = roadmap_btn(TX, y, c, p, 18, 54)
+        t += b
+        y += 54
+        top = (H - y) / 2 + 10
+        inner += f'<g transform="translate(0 {top:.1f})">{t}</g>'
+        inner += T(W - 34, 130, num, 'i4', 150, '#fff', 'end', extra=' fill-opacity=".06"')
+        css += acss + bcss
+    elif layout == 'wide':
+        W, AH = 640, 470
+        art, acss = scene(W / 2, AH / 2 + 40, c, p, scale=s_mob)
+        inner = (f'<ellipse class="{p}gl" cx="{W / 2}" cy="{AH / 2}" rx="330" ry="230" fill="url(#h_{hue})" opacity=".28"/>' + art
+                 + status(32, 46, chip, 15, anchor='start', dot=c))
+        y = AH + 40
+        inner += T(32, y, f'{num} · {kicker}', 'm7', 15, c, ls=2.2)
+        for ln in wrap(title, 's6', 44, W - 64):
+            y += 54
+            inner += T(30, y, ln, 's6', 44, TXT, ls=-1.2)
+        y += 10
+        for ln in wrap(desc, 's4', 25.5, W - 64):
+            y += 38
+            inner += T(32, y, ln, 's4', 25.5, BODY)
+        y += 32
+        lb, lh = logo_badges(32, y, logos, 64, 14)
+        inner += lb
+        y += lh + 32
+        b, bcss = roadmap_btn(32, y, c, p, 23, 70)
+        inner += b
+        css += acss + bcss
+        H = int(y + 70 + 38)
+    else:
+        W, AH = TW, 300
+        art, acss = scene(W / 2, AH / 2 + 22, c, p, scale=s_tile)
+        inner = (f'<ellipse class="{p}gl" cx="{W / 2}" cy="{AH / 2}" rx="230" ry="170" fill="url(#h_{hue})" opacity=".3"/>' + art
+                 + status(20, 32, chip, 11.5, anchor='start', dot=c))
+        top, y = '', AH + 26
+        top += T(24, y, f'{num} · {kicker}', 'm7', 11.5, c, ls=2)
+        y += 38
+        top += T(22, y, title, 's6', 27, TXT, ls=-.6)
+        fit(title, 's6', 27, -.6, W - 44, 'card title')
+        y += 6
+        for ln in wrap(desc, 's4', 16, W - 46):
+            y += 24
+            top += T(24, y, ln, 's4', 16, BODY)
+        need = int(y + 24 + 40 + 22 + 44 + 26)
+        H = h or need
+        lb, lh = logo_badges(24, H - 26 - 44 - 22 - 40, logos, 40, 9)  # pinned to the bottom so paired tiles line up
+        b, bcss = roadmap_btn(24, H - 26 - 44, c, p, 15, 44)
+        inner += top + lb + b
+        css += acss + bcss
+        H = h or need
+    css += f'.{p}gl{{animation:{p}gl 7s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}}@keyframes {p}gl{{to{{transform:scale(1.12);opacity:.4}}}}'
+    pdefs, body, pcss = panel(W, H, inner, [], rx=24 if W > 400 else 20, grid_at=(W * .3, H * .3), fill=SURF, comet=(c, 10 + i * .6))
+    return doc(W, H, body, css + pcss, pdefs), H
 
 
 # ── 7. THE TECHZEEN: streak banner + roadmap tiles ────────────────────────────
@@ -1671,9 +1939,15 @@ if __name__ == '__main__':
         write(f'h-{key}-light.svg', heading(num, a, b, True))
     for key, label, primary, ic in BUTTONS:
         write(f'btn-{key}.svg', button(key, label, primary, ic))
-    dh = max(domain_tile(i, d)[1] for i, d in enumerate(DOMAINS))
+    tiles = [(i, d) for i, d in enumerate(DOMAINS) if d[1] == 'tile']
     for i, d in enumerate(DOMAINS):
-        write(f'{d[0]}.svg', domain_tile(i, d, dh)[0])
+        if d[1] == 'wide':
+            write(f'{d[0]}.svg', domain_card(i, d)[0])
+            write(f'{d[0]}-m.svg', domain_card(i, d, True)[0])
+    for pair in (tiles[0:2], tiles[2:4]):  # side-by-side tiles share one height
+        th = max(domain_card(i, d)[1] for i, d in pair)
+        for i, d in pair:
+            write(f'{d[0]}.svg', domain_card(i, d, h=th)[0])
     for i, r in enumerate(ROADMAPS):
         write(f'rm-{i + 2:02d}.svg', roadmap_tile(i, r))
     write('rm-all.svg', roadmap_tile(len(ROADMAPS), None, all_tile=True))
